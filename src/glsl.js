@@ -73,22 +73,23 @@ float cloudD(vec3 p,float alt,float lod,bool cheap){
  float cv=wm.r*.62+wm2.g*.38;
  float cov=sat((cv-(1.-uCl0.z*1.12))/.34+uCl0.z*uCl0.z*.35);
  if(cov<=.0)return 0.;
- float topv=mix(.2+.95*cov*cov*(.35+wm2.r),1.,uCl1.w);
- float g=smoothstep(0.,.09,hf)*(1.-smoothstep(topv*.45,topv,hf));
+ float topv=mix(.22+.78*smoothstep(.0,.55,cov)*(.45+.55*wm2.r),1.,uCl1.w);
+ float g=smoothstep(0.,.055,hf)*(1.-smoothstep(topv*.62,topv,hf));
  if(g<=0.)return 0.;
- vec4 n=textureLod(tN3,vec3(w.x,alt*1.9,w.y)/3700.,lod);
+ vec4 n=textureLod(tN3,vec3(w.x,alt*1.25,w.y)/2900.,lod);
  float f=n.g*.625+n.b*.25+n.a*.125;
- float b=sat((n.r-(f-1.)*.55-.36)/1.02);
- float d=sat((b*g-(1.-cov))/max(cov,.05))*cov;
+ float b=sat((n.r-(f-1.)*.62-.38)/.98);
+ // cauliflower tops: billows grow with height, flat dark bases stay solid
+ float d=sat((b*g-(1.-cov*mix(1.,.86,hf)))/max(cov,.05))*cov;
  if(d<=0.)return 0.;
  if(!cheap){
-  vec3 q=vec3(w.x,alt,w.y)/610.+vec3(0.,-uTime*.006,0.);
-  vec3 e=textureLod(tN3d,q,0.).rgb,e2=textureLod(tN3d,q.zxy*3.7+.4,0.).rgb;
-  float ef=e.r*.5+e.g*.24+e2.r*.18+e2.g*.08;
-  ef=mix(1.-ef,ef,sat(hf*5.));
-  d=sat((d-ef*uCl1.z*(1.-d*.5))/(1.-ef*uCl1.z));d=sat(d*1.7);
+  vec3 q=vec3(w.x,alt,w.y)/520.+vec3(0.,-uTime*.006,0.);q+=(textureLod(tN3,q*.31+.2,1.).gbr-.5)*.22;
+  vec3 e=textureLod(tN3d,q,0.).rgb,e2=textureLod(tN3d,q.zxy*3.9+.4,0.).rgb;
+  float ef=e.r*.46+e.g*.24+e2.r*.2+e2.g*.1;
+  ef=mix(1.-ef,ef,sat(hf*6.));
+  float er=uCl1.z*1.35;d=sat((d-(1.-ef)*er*(1.-d*.35))/(1.-er*.55));d=sat(d*2.6);
  }
- return d*mix(.45,1.35,sat(hf*1.4))*uCl0.w;
+ return d*mix(.5,1.3,sat(hf*1.4))*uCl0.w;
 }
 float cloudSh(vec3 p){
  if(p.y>uCl0.y||uCl0.z<=.001)return 1.;

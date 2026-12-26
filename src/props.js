@@ -48,8 +48,8 @@ export class Props {
     this.tree = mat({ vertexColors: true, roughness: .95, side: THREE.DoubleSide, envMapIntensity: .75, specularIntensity: .3 }, {
       far: true, vert: `
       #ifdef USE_INSTANCING
-      {vec3 ip=instanceMatrix[3].xyz;float dd=distance(ip,cameraPosition);transformed*=smoothstep(2700.,2250.,dd);float sw=position.y*position.y;transformed.xz+=sw*(.012*sin(uTime*1.7+ip.x*.13+ip.z*.2)+.006*sin(uTime*4.1+ip.z+position.x*9.))*(.4+length(uWind)*.12);}
-      #endif`, vHead: 'uniform vec3 uWind;',
+      {vec3 ip=instanceMatrix[3].xyz;float dd=distance(ip,cameraPosition);transformed*=smoothstep(2700.*uVeg,2250.*uVeg,dd);float sw=position.y*position.y;transformed.xz+=sw*(.012*sin(uTime*1.7+ip.x*.13+ip.z*.2)+.006*sin(uTime*4.1+ip.z+position.x*9.))*(.4+length(uWind)*.12);}
+      #endif`, vHead: 'uniform vec3 uWind;uniform float uVeg;',
       head: 'float ln(vec3 p){return n2(p.xy*31.+p.z*17.)*.6+n2(p.zy*67.+p.x*29.)*.4;}', color: 'float lf=step(vColor.r*1.05,vColor.g);float ld=length(cameraPosition-vWP);if(lf>.5&&ld<900.){vec3 gv=normalize(cross(dFdx(vWP),dFdy(vWP)));float ed=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));if(ln(vOb)<.22+.34*ed*(1.-smoothstep(500.,900.,ld)))discard;}diffuseColor.rgb*=.5+1.*ln(vOb*1.7+3.);float sf=uSnow*smoothstep(.05,.6,(inverseTransformDirection(normalize(vNormal),viewMatrix)).y);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.82,.9),sf*.9);diffuseColor.rgb*=1.-.35*uWet;',
     });
     const win = `vec3 q=vOb;float wm=0.,lit=0.;vec3 wn=abs(normalize(cross(dFdx(vOb),dFdy(vOb))));`;
@@ -133,14 +133,14 @@ export class Props {
 
   update(cam, wind) {
     const c = cam.position; let vis = 0;
-    for (const k of this.chunks) { const d = Math.hypot(k.x - c.x, k.y - c.y, k.z - c.z); const on = d < 3050, nr = d < 520; k.near.visible = on && nr; k.far.visible = on && !nr; vis += on; }
+    for (const k of this.chunks) { const d = Math.hypot(k.x - c.x, k.y - c.y, k.z - c.z); const kv = S.uVeg.value, on = d < 3050 * kv, nr = d < 520 * kv * kv; k.near.visible = on && nr; k.far.visible = on && !nr; vis += on; }
     const w = Math.hypot(wind.x, wind.z); this.sock.rotation.set(0, Math.atan2(-wind.z, wind.x), -1.25 * (1 - clamp(w / 7, .05, 1)));
     const agl = c.y - S.uGround.value; this.air.visible = Math.hypot(c.x, agl, c.z) < 6500;
     this.grass.visible = this.gOn && agl < 45; if (this.grass.visible) this.gu.uC.value.set(c.x, c.y, c.z);
   }
 
   grassInit() {
-    const n = 90000, g = new THREE.InstancedBufferGeometry(); const v = [], ix = []; for (let b = 0; b < 6; b++) { const q = v.length / 3; for (let i = 0; i <= 2; i++) { const t = i / 2; v.push(-(1 - t * .9), t, b, (1 - t * .9), t, b); } for (let i = 0; i < 2; i++) { const o = q + i * 2; ix.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } }
+    const n = 170000, g = new THREE.InstancedBufferGeometry(); const v = [], ix = []; for (let b = 0; b < 6; b++) { const q = v.length / 3; for (let i = 0; i <= 2; i++) { const t = i / 2; v.push(-(1 - t * .9), t, b, (1 - t * .9), t, b); } for (let i = 0; i < 2; i++) { const o = q + i * 2; ix.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } }
     g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix); const a = new Float32Array(n * 4), r = rng(5); for (let i = 0; i < n; i++) { a[i * 4] = r(); a[i * 4 + 1] = r(); a[i * 4 + 2] = r(); a[i * 4 + 3] = r(); } g.setAttribute('aG', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
     this.gu = { ...S, uC: { value: new THREE.Vector3() } };
     this.grass = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: this.gu, toneMapped: false,
@@ -156,6 +156,6 @@ export class Props {
       void main(){float dry=smoothstep(.8,1.,vC.z);vec3 al=mix(vec3(.1,.155,.035),vec3(.19,.185,.07),dry)*(.5+.75*vC.y)*(.8+.4*vC.x);al=mix(al,vec3(.75,.8,.88),uSnow*smoothstep(.2,.8,vC.y)*.9);al*=1.-.3*uWet;
        vec3 V=normalize(cameraPosition-vP);float sh=terSh(vP.xz)*cloudSh(vP)*mapShadow(vP,vec3(0.,1.,0.),gl_FragCoord.xy);float tr=pow(max(dot(-V,uKeyDir),0.),4.)*1.6*vC.y;
        vec3 c=al*(keyCol(vP.y)*sh*(max(uKeyDir.y,0.)*.9+.16+tr)/PI+ambUp()*(.3+.7*vC.y)+fieldLamp(vP.xz,0.,uNight)*(.6+.6*vC.y));o=vec4(c,0.);}` }));
-    this.grass.frustumCulled = false; this.gOn = true; this.scene.add(this.grass);
+    this.grass.frustumCulled = false; g.instanceCount = 90000; this.gOn = true; this.scene.add(this.grass);
   }
 }

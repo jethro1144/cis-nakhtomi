@@ -104,7 +104,7 @@ export class Character {
     const sk = new THREE.Skeleton(bones); inner.add(B.hips);
     const mk = (g, m) => { const o = new THREE.SkinnedMesh(skin(g), m); inner.add(o); inner.updateMatrixWorld(true); o.bind(sk, new THREE.Matrix4()); o.frustumCulled = false; o.layers.enable(1); return o; };
     inner.position.set(0, 0, 0); this.group.updateMatrixWorld(true); sk.calculateInverses();
-    this.suit = mk(mesh(bodyS, [-.75, -.01, -.24], [.75, 1.6, .24], .0098), suitMat);
+    this.suit = mk(mesh(bodyS, [-.75, -.03, -.24], [.75, 1.6, .24], .0098), suitMat);
     const gloveMat = mat({ roughness: .6 }, { id: 1, uniforms: col, head: `${N3} float bumpH(vec3 p){return n3(p*vec3(120.,120.,60.))*.0016+.0011*step(.5,fract(p.x*95.))*step(abs(p.x),.8);}`, color: '{float x=abs(vOb.x);vec3 c=vec3(.022);if(x>.755&&x<.8&&vOb.y>1.43)c=uA*.9;if(x<.735)c=mix(vec3(.05),c,step(.012,abs(x-.718)));diffuseColor.rgb=c;}', normal: BUMP(1, 7) });
     this.gl = [mk(mesh(hand, [.685, 1.34, -.1], [.93, 1.49, .11], .0052), gloveMat), mk(mesh(hand, [-.93, 1.34, -.1], [-.685, 1.49, .11], .0052), gloveMat)];
     const at = (g, m, bone) => { const o = new THREE.Mesh(g, m); const p = J[bone]; o.position.set(-p[0], -p[1], -p[2]); B[bone].add(o); o.frustumCulled = false; o.layers.enable(1); return o; };
@@ -131,6 +131,14 @@ export class Character {
       const c = this.cur[n], e = extra?.[n]; for (let i = 0; i < 3; i++) { c[i] = damp(c[i], T[i] / (s || 1) + (e ? e[i] : 0), k, dt); }
       this.b[n].rotation.set(c[0], c[1], c[2]);
     }
+  }
+  shoulder(S) { return this.b['ua' + S].getWorldPosition(new THREE.Vector3()); }
+  // two-bone IK: palm of side S to a world point, blended in and out; call after pose()
+  reach(S, p, w, dt) {
+    const G = this.grip ||= { L: { k: 0, p: null }, R: { k: 0, p: null } }, g = G[S]; g.k = damp(g.k, w, 9, dt); if (p) g.p = this.group.worldToLocal(p.clone()); if (g.k < .01 || !g.p) return;
+    const u = this.b['ua' + S], f = this.b['fa' + S], h = this.b['ha' + S], V = THREE.Vector3; u.parent.updateWorldMatrix(true, false); const t = u.parent.worldToLocal(this.group.localToWorld(g.p.clone())).sub(u.position), a = f.position.length(), b = h.position.length() + .085, L = Math.min(Math.max(t.length(), .12), (a + b) * .995), d = t.normalize();
+    const cA = Math.min(1, Math.max(-1, (a * a + L * L - b * b) / (2 * a * L))), pole = new V(S === 'L' ? .7 : -.7, -.7, .1); pole.addScaledVector(d, -pole.dot(d)).normalize(); const ud = d.clone().multiplyScalar(cA).addScaledVector(pole, Math.sqrt(1 - cA * cA)), fd = d.clone().multiplyScalar(L).addScaledVector(ud, -a).normalize();
+    const qu = new THREE.Quaternion().setFromUnitVectors(f.position.clone().normalize(), ud), qf = new THREE.Quaternion().setFromUnitVectors(h.position.clone().normalize(), fd.applyQuaternion(qu.clone().invert())); u.quaternion.slerp(qu, g.k); f.quaternion.slerp(qf, g.k); h.quaternion.slerp(new THREE.Quaternion(), g.k);
   }
   hands(target) { // toggle positions in the frame of `target`
     this.group.updateMatrixWorld(true); target.updateMatrixWorld(true); const inv = target.matrixWorld.clone().invert(); return ['haL', 'haR'].map((n) => { const v = new THREE.Vector3(n === 'haL' ? .07 : -.07, .03, 0).applyMatrix4(this.b[n].matrixWorld).applyMatrix4(inv); return [v.x, v.y, v.z]; });

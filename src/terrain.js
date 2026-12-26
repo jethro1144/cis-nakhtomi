@@ -320,7 +320,7 @@ void main(){
   vec3 gr=mix(vec3(.062,.098,.022),vec3(.135,.155,.045),sat(mac*1.4-.3+(g2.a-.5)*.7));
   gr=mix(gr,vec3(.17,.145,.07),smoothstep(1100.,2300.,h)*.75);gr*=.62+.75*g1.b;
   vec3 rc=mix(vec3(.13,.12,.11),vec3(.34,.315,.285),rk.b*1.25-.12);rc=mix(rc,vec3(.3,.235,.17),smoothstep(.55,.75,rk.a)*.45);
-  rc*=.92+.12*sin(vW.y*.043+g2.a*5.+mac*23.);
+  rc*=.9+.16*sin(vW.y*.043+g2.a*5.+mac*23.)+.1*sin(vW.y*.21+g2.b*7.);rc=mix(rc,vec3(.27,.25,.225)*(.6+.8*g1.b),smoothstep(-.05,-.32,cv)*.6);gr=mix(gr,vec3(.045,.075,.02)*(.6+.8*g1.b),smoothstep(-.02,-.25,cv)*.55);gr=mix(gr,vec3(.19,.17,.085)*(.6+.7*g1.b),smoothstep(.05,.3,cv)*.45);
   rockM=smoothstep(.2,.36,sl+(rk.b-.5)*.18+(g2.b-.5)*.1+smoothstep(1700.,3000.,h)*.08);al=mix(gr,rc,rockM);
   rockM=max(rockM,smoothstep(20.,4.,h)*smoothstep(.0,.03,sl)*.0);
   al=mix(al,vec3(.2,.185,.15)*(.6+.8*g1.b),smoothstep(5.5,1.,h));
@@ -341,6 +341,8 @@ void main(){
   rockM=smoothstep(.07,.22,sl+(rk.b-.5)*.08);al=mix(sd,rc,rockM);bk=mix(bk,1.5,rockM);bn=mix(bn,(rk.xy-.5)*2.,rockM);
   al=mix(al,vec3(.1,.13,.04)*(.6+.8*g1.b),smoothstep(16.,4.,h)*smoothstep(.2,.05,sl)*.9);
  }
+ // relief finer than the height map, so distant slopes keep gullies and ledges instead of turning to clay
+ {float k=smoothstep(500.,2500.,dist),st=smoothstep(.015,.16,sl);vec4 d1=mt(1.,960.),d2=mtu(1.,(P*mat2(.8,.6,-.6,.8))/3300.,DX/3300.,DY/3300.);bn+=((d1.xy-.5)*1.5+(d2.xy-.5)*1.2)*k*(.25+.95*st);al*=mix(1.,.66+.68*(d1.b*.6+d2.b*.4),k*(.35+.65*st));ao*=mix(1.,.72+.5*d1.b,k*st);bk=mix(bk,max(bk,1.),k*st);}
  // --- farmland ---
  vec4 D=vec4(0.);
  if(sp.g>.04||sp.b>.04){D=district(P);
@@ -402,7 +404,7 @@ void main(){
  float cs=cloudSh(vW);float ms=dist<1500.?mapShadow(vW,N,gl_FragCoord.xy):1.;float sh=shT*cs*ms;
  float nl=dot(Nb,uKeyDir);float wrap=forest*.25*fNear;nl=max((nl+wrap)/(1.+wrap),0.)*smoothstep(-.12,.08,dot(N,uKeyDir)+wrap);
  vec3 kc=keyCol(vW.y);vec3 au=ambUp(),ah=ambHz();
- vec3 am=mix(ah*.75,au,sat(Nb.y*.5+.5))*ao;am+=al*kc*max(uKeyDir.y,0.)*shT*cs*(1.-ao*.6)*.18*(1.-Nb.y*.4); // bounced sunlight
+ ao*=mix(1.,.62+.76*g2.b,smoothstep(3500.,300.,dist)*.5);vec3 am=mix(ah*.75,au,sat(Nb.y*.5+.5))*ao;am+=al*kc*max(uKeyDir.y,0.)*shT*cs*(1.-ao*.6)*.18*(1.-Nb.y*.4); // bounced sunlight
  vec3 c=al*(kc*nl*sh/PI+am);
  {vec3 H=normalize(V+uKeyDir);float a=max(rough*rough,.02),nh=max(dot(Nb,H),0.),k=nh*nh*(a*a-1.)+1.;float D=a*a/(PI*k*k);float F=.04+.96*pow(1.-max(dot(V,H),0.),5.);c+=kc*nl*sh*min(D*F*.25/max(dot(Nb,V),.15),8.);
   float fr=.04+.9*pow(1.-max(dot(Nb,V),0.),5.);vec3 R=reflect(-V,Nb);R.y=abs(R.y);vec3 sk=mix(min(skyLut(normalize(R)),vec3(10.)),overGrey(),uOver*.9);c+=sk*fr*(pud*.9+.12*uWet*(1.-rough))*ao;}

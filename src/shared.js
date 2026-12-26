@@ -12,6 +12,7 @@ export const S = {
   uShP: v([new THREE.Vector4(4, 40, .001, 0), new THREE.Vector4(1, 1, .001, 0), new THREE.Vector4(1, 1, .001, 0)]),
   tH: v(null), tNm: v(null), tSp: v(null), tTSh: v(null), tMat: v(null),
   uNight: v(0), uWet: v(0), uSnow: v(0), uBiome: v(0), uGround: v(60), uWind: v(new THREE.Vector3()),
+  uRT: v(1), uRefl: v(1), uVeg: v(1),
   uFog: v(new THREE.Vector4(0, 0, 100, 0)), uNF: v(new THREE.Vector4(.1, 400, 1, 300000)),
 };
 export const pick = (...k) => Object.fromEntries(k.map((n) => [n, S[n]]));
