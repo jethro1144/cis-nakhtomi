@@ -1,0 +1,209 @@
+import * as THREE from 'three';
+import { S } from './shared.js';
+import { clamp, lerp, damp, sstep } from './lib.js';
+import { Atmosphere } from './atmosphere.js';
+import { makeNoise, Clouds } from './clouds.js';
+import { Terrain } from './terrain.js';
+import { Props } from './props.js';
+import { Plane } from './plane.js';
+import { Character } from './character.js';
+import { Canopy } from './canopy.js';
+import { Jumper, Wind, spot, temperature } from './physics.js';
+import { Fx } from './fx.js';
+import { Sound } from './audio.js';
+import { Pipeline } from './pipeline.js';
+import { WEATHER, PLACES } from './data.js';
+import { UI } from './ui.js';
+import { Coop } from './coop.js';
+
+const V = THREE.Vector3, UP = new V(0, 1, 0), D2R = Math.PI / 180;
+const DEF = { place: 0, weather: 'cumulus', time: 17.6, alt: 4000, wind: 4, suit: '#d3261c', suit2: '#15181b', trim: '#f2f1ec', helmet: '#f2f1ec', c1: '#d3261c', c2: '#f2f1ec', c3: '#16254f', pat: 0, mode: 'auto', sound: true };
+let saved = {}; try { saved = JSON.parse(localStorage.getItem('skydive') || '{}'); } catch { /* private mode */ }
+const set = { ...DEF, ...saved }; if (!WEATHER[set.weather]) set.weather = 'cumulus';
+const say = (t, p) => { document.getElementById('lt').textContent = t; document.getElementById('lb').style.transform = `scaleX(${p})`; return new Promise((r) => { let d = 0; const f = () => { if (!d) { d = 1; r(); } }; requestAnimationFrame(() => setTimeout(f, 0)); setTimeout(f, 120); }); };
+
+async function boot() {
+  const canvas = document.getElementById('c');
+  let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false }); } catch { return fail('ბრაუზერმა WebGL 2 ვერ ჩართო. ჩართე აპარატურული აჩქარება ან სცადე Chrome, Edge ან Firefox.'); }
+  const gl = renderer.getContext(); if (!gl.getExtension('EXT_color_buffer_float') || !gl.getExtension('OES_texture_float_linear')) return fail('ამ ვიდეობარათს თამაშისთვის საჭირო ტექსტურები არ აქვს.');
+  renderer.setPixelRatio(1); renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false; renderer.info.autoReset = false;
+  if (location.hash !== '#debug') renderer.debug.checkShaderErrors = false;
+
+  const near = new THREE.Scene(), far = new THREE.Scene(), cam = new THREE.PerspectiveCamera(52, 1, .1, 1000); near.matrixWorldAutoUpdate = far.matrixWorldAutoUpdate = true;
+  const sunN = new THREE.DirectionalLight(0xffffff, 1), sunF = new THREE.DirectionalLight(0xffffff, 1); near.add(sunN, sunN.target); far.add(sunF, sunF.target);
+  await say('ღრუბლები', .08); makeNoise(renderer);
+  await say('ატმოსფერო', .16); const atm = new Atmosphere(renderer), clouds = new Clouds(), pipe = new Pipeline(renderer, atm, clouds);
+  await say('რელიეფი', .28); const ter = new Terrain(renderer); far.add(ter.mesh); ter.generate(set.place);
+  await say('ტყე და სოფლები', .46); const props = new Props(far); props.populate(ter, set.place);
+  await say('თვითმფრინავი', .6); const plane = new Plane(); near.add(plane.group); plane.group.rotation.order = 'YXZ';
+  await say('პარაშუტისტი', .7); const hero = new Character(); near.add(hero.group); const can = new Canopy(); near.add(can.group);
+  const fx = new Fx(near, far), wind = new Wind(), J = new Jumper(wind), snd = new Sound(); snd.on = set.sound;
+
+  const W = { ...WEATHER[set.weather] }; let t = 0, time = set.time, phase = 'menu', tab = 'jump', shadowKey = '', envT = 0, envY = 0, fade = 1, fadeT = 1, after = null, ts = 1, hurt = 0, planeA = .8, runT = 0, exitDir = new V(0, 0, 1), planeV = new V(), cut = true, snap = 3, camMode = 0, land = null, msgT = 0, msgS = '', tricks = 0, showHud = true, paused = false, dirty = 2, beep = {}, over = 0;
+  const cs = { az: 0, el: .3, d: 1, look: new V(), pos: new V(), fov: 52, sh: 0, hd: 0 }, keys = new Set();
+  const bestK = 'skydive-best'; let best = 0; try { best = +localStorage.getItem(bestK) || 0; } catch { /* ignore */ }
+
+  const colors = () => { const c = (u, h) => u.value.set(h); c(hero.col.uA, set.suit); c(hero.col.uB, set.suit2); c(hero.col.uC, set.trim); c(hero.col.uH, set.helmet); c(can.col.uA, set.c1); c(can.col.uB, set.c2); c(can.col.uC, set.c3); can.col.uPat.value = set.pat; };
+  const save = () => { try { localStorage.setItem('skydive', JSON.stringify(set)); } catch { /* ignore */ } };
+  const groundY = () => S.uGround.value;
+
+  const ui = new UI(set, {
+    tab: (x) => { tab = x; }, night: () => { ui.change('time', S.uNight.value > .5 ? 14.2 : 23.6); },
+    change: (k) => { if (k === 'place' && coop.paired && ['plane', 'fly', 'land'].includes(coop.st?.ph)) { set.place = placeNow; ui.el.coopTx.textContent = 'ადგილს ვერ შეცვლი, სანამ პარტნიორი ჰაერშია.'; return; } save(); if (['place', 'weather', 'time', 'alt', 'wind'].includes(k)) { if (k === 'weather') set.wind = WEATHER[set.weather].wind; coop.envChanged(); } else coop.pushInfo(); if (k === 'place') regen(); if (k === 'weather') { wind.speed = set.wind = WEATHER[set.weather].wind; envT = 0; } if (k === 'wind') wind.speed = set.wind; if (k === 'sound') snd.set(set.sound); colors(); },
+    coopToggle: () => coop.toggle(), coopName: (n) => coop.setName(n), start: () => { snd.start(); board(); }, menu: () => doFade(toMenu),
+  });
+  let placeNow = set.place, pairZ = 0, myScore = -1;
+  const coop = new Coop({ set, sceneNear: near, sceneFar: far, changed: () => ui.coop(coop, phase, myScore),
+    start: () => { if (phase === 'menu' || phase === 'done') { snd.start(); doFade(startRun); } },
+    applyEnv: (env) => { const pl = env.place !== set.place; Object.assign(set, env); wind.speed = set.wind; envT = 0; ui.sync(); if (pl) regen(); },
+    state: () => { const inP = phase === 'plane' || phase === 'menu', k = phase === 'fly' && J.mode === 'canopy' && keys.has('KeyF') ? 4 : 1; const c = can.group.visible && !inP; return { ph: phase, p: hero.group.position, q: hero.group.quaternion, v: inP ? planeV : land ? land.v : J.vel.clone().multiplyScalar(k), b: Object.values(hero.cur).flat(), rt: runT, fl: hero.col.uFlap.value, sc: phase === 'done' ? myScore : -1, w: land?.water, c: c ? [can.s.line, can.s.open, can.s.bl, can.s.br, can.s.fr, land ? 0 : J.twist, can.s.dead] : null, cp: c && land ? can.group.position : null, cq: can.group.quaternion }; } });
+  ui.coop(coop, phase, myScore);
+  const regen = () => { placeNow = set.place; const f = () => { ter.generate(set.place); props.populate(ter, set.place); shadowKey = ''; dirty = 2; snap = 3; cut = true; }; if (after) { const g = after; after = () => { f(); g(); }; } else doFade(f); };
+  function board() { coop.announce(); doFade(startRun); }
+  colors(); wind.speed = set.wind;
+
+  function doFade(fn) { if (after) return; after = fn; fadeT = 0; }
+  function toMenu() { phase = 'menu'; ui.mode('menu'); ui.msg(''); near.attach(plane.group); near.add(plane.group); plane.group.visible = true; can.group.visible = false; hero.col.uDrop.value = 0; hero.group.visible = true; hurt = 0; land = null; cut = true; snap = 3; cs.az = 0; }
+  function startRun() {
+    J.reset(); phase = 'plane'; runT = 0; tricks = 0; land = null; hurt = 0; beep = {}; can.group.visible = false; can.s.dead = 0; hero.col.uDrop.value = 0; hero.group.visible = true; near.add(plane.group); plane.group.visible = true; ui.mode('play'); cut = true; snap = 3; camMode = 0; Object.assign(cs, { az: 0, el: .2, d: 1 });
+    const a = wind.dir + Math.PI; exitDir.set(Math.cos(a), 0, Math.sin(a)); planeV.copy(exitDir).multiplyScalar(46); const sp = spot(wind, set.alt, Math.min(1100, set.alt - 150), planeV, exitDir);
+    plane.group.position.copy(sp).addScaledVector(exitDir, -46 * 13); plane.group.position.y = groundY() + set.alt; plane.group.rotation.set(0, Math.atan2(exitDir.x, exitDir.z), 0, 'YXZ'); say2('წითელი შუქი: მოემზადე', 0); myScore = -1;
+    const j = coop.board(); if (j > 0) { runT = j; plane.group.position.addScaledVector(planeV, j); }
+  }
+  function say2(m, sec = 3, hot) { msgS = m; msgT = sec || 1e9; ui.msg(m, hot); }
+  function jump() { if (phase !== 'plane') return; phase = 'fly'; hero.group.updateMatrixWorld(true); const p = hero.group.getWorldPosition(new V()), out = new V(1, 0, 0).applyQuaternion(plane.group.quaternion); J.exit(p, planeV.clone().addScaledVector(out, 2.6).addScaledVector(UP, .5), Math.atan2(exitDir.x, exitDir.z)); J.q.copy(hero.group.quaternion); J.exitAlt = p.y - groundY(); J.bonus = {}; say2('ისიამოვნე ვარდნით', 2.5); snd.burst(1.1, 500, 2600, .5, 'bandpass', 0, .25); cs.hd = J.heading; cs.el = .42; cs.az = 0; }
+  function pull() { if (J.deploy()) { can.group.visible = true; can.s.line = can.s.open = 0; hero.col.uDrop.value = 1; snd.burst(.9, 900, 300, .8, 'bandpass', .25, .1); snd.burst(1.8, 500, 160, 1.3, 'lowpass', 1.15, .25); say2('პარაშუტი იხსნება', 2.5); cs.el = Math.min(cs.el, .3); } }
+
+  // ---------------- input ----------------
+  addEventListener('keydown', (e) => {
+    if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && phase !== 'menu') e.preventDefault(); return; } if (e.target.matches?.('input[type=color]')) return; const k = e.code; if (phase === 'menu') { if (k === 'Enter' && !e.target.matches('button')) { snd.start(); board(); } return; }
+    if (/^(Space|Arrow|Tab)/.test(k)) e.preventDefault(); keys.add(k); snd.start();
+    if (k === 'Space') { if (phase === 'plane') jump(); else if (phase === 'fly' && J.mode === 'free') pull(); }
+    if (k === 'KeyV') { camMode = (camMode + 1) % 3; cut = true; say2(['კამერა: მესამე პირი', 'კამერა: ჩაფხუტიდან', 'კამერა: კინო'][camMode], 1.4); } if (k === 'KeyH') { showHud = !showHud; document.body.classList.toggle('nohud', !showHud); } if (k === 'KeyM') ui.change('sound', !set.sound); if (k === 'KeyN') ui.on.night(); if ((k === 'KeyP' || k === 'KeyT') && coop.paired) say2('ერთად თამაშისას დროის შეჩერება არ მუშაობს', 2); else { if (k === 'KeyP') paused = !paused; if (k === 'KeyT') ts = ts === 1 ? .3 : 1; }
+    if (k === 'Escape') doFade(toMenu); if (k === 'Enter' && phase === 'done') board(); const n = /^Digit([1-8])$/.exec(k); if (n) ui.change('weather', Object.keys(WEATHER)[n[1] - 1]);
+    if (J.mode === 'free' && phase === 'fly') { const tr = { KeyQ: ['y', 1], KeyE: ['y', -1], KeyR: ['x', -1], KeyF: ['x', 1] }[k]; if (tr && J.doTrick(...tr)) { tricks++; say2(tr[0] === 'y' ? 'კასრი +150' : 'სალტო +150', 1.2); } }
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+  let drag = null; canvas.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); }); canvas.addEventListener('pointermove', (e) => { if (!drag) return; cs.az -= (e.clientX - drag[0]) * .005; cs.el = clamp(cs.el + (e.clientY - drag[1]) * .004, -1.2, 1.35); drag = [e.clientX, e.clientY]; }); canvas.addEventListener('pointerup', () => { drag = null; }); canvas.addEventListener('wheel', (e) => { e.preventDefault(); cs.d = clamp(cs.d * Math.exp(e.deltaY * .001), .45, 3.5); }, { passive: false });
+  document.querySelectorAll('#touch button').forEach((b) => { const k = b.dataset.k; b.addEventListener('pointerdown', (e) => { e.preventDefault(); dispatchEvent(new KeyboardEvent('keydown', { code: k })); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => keys.delete(k)); });
+  const K = (...c) => (c.some((x) => keys.has(x)) ? 1 : 0);
+
+  // ---------------- world state ----------------
+  const LAT = 42 * D2R, sunAt = (h, dec) => { const H = (h - 12) * 15 * D2R, sd = Math.sin(dec), cd = Math.cos(dec); return new V(-cd * Math.sin(H), Math.sin(LAT) * sd + Math.cos(LAT) * cd * Math.cos(H), (Math.sin(LAT) * cd * Math.cos(H) - Math.cos(LAT) * sd)).normalize(); };
+  function world(dt) {
+    const T = WEATHER[set.weather], k = snap > 0 ? 1 : 1 - Math.exp(-dt * .75); for (const n in T) if (typeof T[n] === 'number') W[n] = lerp(W[n], T[n], k);
+    let d = set.time - time; if (d > 12) d -= 24; if (d < -12) d += 24; time = snap > 0 ? set.time : time + d * (1 - Math.exp(-dt * 1.6)); time = (time + 24) % 24;
+    const sun = sunAt(time, 15 * D2R), moon = sunAt(time + 11.4, 9 * D2R), G = groundY(); wind.turb = W.turb; if (set.place === 1) { /* humid air */ }
+    S.uCl0.value.set(G + W.base, G + W.top, W.cov, W.dens); const w = wind.at(1800, 0, new V()); S.uCl1.value.x += w.x * dt * 1.6; S.uCl1.value.y += w.z * dt * 1.6; S.uCl1.value.z = W.er; S.uCl1.value.w = W.anv;
+    S.uMie.value = Math.round(W.mie * (set.place === 1 ? 1.15 : 1) * 40) / 40; S.uFog.value.set(W.fog, G - 5, W.fh, 0); S.uWet.value = W.wet; S.uSnow.value = W.gs; S.uTime.value = t; S.uWind.value.copy(wind.at(10, t, cam.position)); S.uNight.value = sstep(.03, -.12, sun.y); pipe.comp.u.uStar.value = sstep(-.05, -.2, sun.y);
+    atm.lights.uSunD.value.copy(sun); atm.lights.uMoonD.value.copy(moon);
+    const useSun = sun.y > -.012, key = useSun ? sun : moon, E = useSun ? [20, 20, 20] : [.11, .135, .185].map((x) => x * sstep(-.02, .12, moon.y)); const a = Atmosphere.T(.02, Math.max(key.y, .0005), S.uMie.value), b = Atmosphere.T(10, key.y, S.uMie.value); const sf = useSun ? sstep(-.012, .012, key.y) : 1; S.uKeyDir.value.copy(key); if (key.y < .015) S.uKeyDir.value.setY(.015).normalize(); S.uKeyLow.value.set(...a.map((x, i) => x * E[i] * sf)); S.uKeyHigh.value.set(...b.map((x, i) => x * E[i] * sf));
+    over = W.over; S.uOver.value = over * (1 - sstep(G + lerp(W.base, W.top, .35), G + W.top + 60, cam.position.y));
+    const sk = [key.x, key.y, key.z].map((x) => x.toFixed(3)).join() + useSun; if (sk !== shadowKey && (dirty <= 0 || snap > 0 || pipe.frame % 4 === 0)) { shadowKey = sk; ter.bakeShadow(); }
+    clouds.pass.u.uGnd.value.set(...[[.1, .12, .07], [.05, .09, .1], [.3, .17, .1]][set.place]).lerp(new V(.7, .74, .8), W.gs * .8);
+    const kc = new V().copy(S.uKeyLow.value).lerp(S.uKeyHigh.value, 1 - Math.exp(-Math.max(0, cam.position.y) / 2500)); for (const l of [sunN, sunF]) { l.color.setRGB(1, 1, 1); l.position.copy(S.uKeyDir.value).multiplyScalar(100); l.target.position.set(0, 0, 0); l.intensity = 1; const c = l === sunN ? kc : S.uKeyLow.value, m = Math.max(c.x, c.y, c.z, 1e-6); l.color.setRGB(c.x / m, c.y / m, c.z / m); l.intensity = m; }
+  }
+  function sunVis(p) { const k = S.uKeyDir.value; let s = 1; for (let d = 30; d < 26000; d *= 1.22) { const y = p.y + k.y * d; if (y > 4600) break; s = Math.min(s, .5 + (y - ter.surface(p.x + k.x * d, p.z + k.z * d)) / (d * .022)); if (s <= 0) return 0; } return clamp(s, 0, 1); }
+
+  // ---------------- game ----------------
+  function game(dt) {
+    t += dt; const G = groundY();
+    if (phase === 'menu') { planeA += dt * 46 / 3400; const p = plane.group.position; p.set(Math.sin(planeA) * 3400, G + set.alt + Math.sin(t * .5) * .6, Math.cos(planeA) * 3400); planeV.set(Math.cos(planeA), 0, -Math.sin(planeA)).multiplyScalar(46); plane.group.quaternion.setFromEuler(new THREE.Euler(Math.sin(t * .4) * .008, Math.atan2(planeV.x, planeV.z), .06 + Math.sin(t * .6) * .015, 'YXZ')); }
+    else if (plane.group.visible) { const f = phase === 'plane' ? 1 : 0; plane.group.position.addScaledVector(planeV, dt); const b = W.turb * f; plane.group.position.y += Math.sin(t * 2.1) * b * dt * 1.5; plane.group.rotation.z = Math.sin(t * 1.3) * .02 * (1 + b * 2) + (f ? 0 : -sstep(4, 9, J.t) * .5); if (!f && J.t > 4) { planeV.applyAxisAngle(UP, dt * .09); plane.group.rotation.y = Math.atan2(planeV.x, planeV.z); } }
+    if (phase === 'plane') { runT += dt; const go = runT > 11; plane.lamp.value.set(go ? 0 : 1, go ? 1 : 0, 0); if (go && !beep.go) { beep.go = 1; snd.tone(880, .35, .1); say2('მწვანე შუქი: გადახტი! (Space)', 0, 1); } if (runT > 60) doFade(startRun); } else if (phase === 'menu') plane.lamp.value.set(1, 0, 0);
+    plane.update(dt, t, S.uNight.value);
+    if (phase === 'menu' || phase === 'plane') {
+      plane.group.updateMatrixWorld(true); const l = plane.doorPos.clone(); l.y = .96 - .15; l.x -= .06; pairZ = damp(pairZ, coop.live && coop.wasP ? .32 : 0, 3, dt); l.z += pairZ; hero.group.position.copy(l.applyMatrix4(plane.group.matrixWorld)); hero.group.quaternion.copy(plane.group.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.PI / 2)); const sw = Math.sin(t * .9) * .03, look = tab === 'gear' && phase === 'menu' ? .25 : Math.sin(t * .35) * .35; hero.col.uFlap.value = .55; hero.pose({ door: 1 }, dt, 8, { chest: [sw, 0, sw * .5], head: [Math.sin(t * .5) * .08 - .02, look, 0] });
+      return;
+    }
+    // ---- in the air ----
+    if (phase === 'fly') {
+      const inp = { turn: K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft'), pitch: K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown'), dive: K('ShiftLeft', 'ShiftRight') }; inp.turn2 = -inp.turn; inp.brake = K('KeyS', 'ArrowDown'); inp.riser = K('KeyW', 'ArrowUp');
+      const n = Math.max(1, Math.ceil(dt / .006)); for (let i = 0; i < n && phase === 'fly'; i++) { const fl = ter.surface(J.pos.x, J.pos.z); J.step(dt / n, inp, J.pos.y - fl, t); const h = J.pos.y - fl; if (h < .9) touch(fl); else if (h < 26 && props.hit(J.pos.x, h, J.pos.z)) touch(fl, true); }
+      const agl = J.agl;
+      if (J.mode === 'free') { for (const [a, m] of [[1600, 2], [1200, 3], [900, 5]]) if (agl < a && set.alt > a + 200 && !beep[a]) { beep[a] = 1; for (let i = 0; i < m; i++) snd.tone(2350, .09, .11, i * .14, 'square'); if (a < 1500) say2('გახსენი პარაშუტი! (Space)', 0, 1); } if (agl < 250 && J.air > 32) { pull(); J.open = .35; J.line = 1; J.depT = 1.3; say2('AAD: სათადარიგო პარაშუტი გაიხსნა', 4, 1); J.aad = true; } }
+      if (J.mode === 'canopy' && !beep.can) { beep.can = 1; say2('გუმბათი გაშლილია, იფრინე სამიზნისკენ', 4); } if (J.mode === 'canopy' && agl < 5.2 && !beep.fl) { beep.fl = 1; say2('დაამუხრუჭე! (S)', 2, 1); snd.tone(1500, .2, .08); }
+    } else if (land) landed(dt);
+    hero.group.position.copy(J.pos); hero.group.quaternion.copy(J.q);
+    if (phase === 'fly') {
+      let P; const lean = J.roll; if (J.mode === 'free') { const tr = sstep(.2, .7, J.pitch) * (1 - sstep(.9, 1.3, J.pitch)), dv = sstep(.95, 1.35, J.pitch), sl = sstep(-.02, -.17, J.pitch); P = J.trick?.a === 'x' ? { crouch: 1 } : { box: Math.max(0, 1 - tr - dv - sl), track: tr, dive: dv, slow: sl }; const bf = W.turb * .02 + .018, x = (a) => Math.sin(t * 13 * a) * bf; hero.pose(P, dt, J.trick ? 11 : 6, { uaL: [x(1.1), 0, x(1.3) + lean * .5], uaR: [x(.9), 0, x(1.2) + lean * .5], faL: [x(1.7), 0, x(.8)], faR: [x(1.4), 0, x(1.5)], shL: [x(1.2) * 1.5 - lean * .5, 0, 0], shR: [x(1.6) * 1.5 + lean * .5, 0, 0], head: [0, -J.yawRate * .22, 0], neck: [0, -J.yawRate * .1, 0] }); }
+      else if (J.mode === 'deploy') { const pl = 1 - sstep(.35, .8, J.depT); hero.pose({ pull: pl, opening: (1 - pl) * (1 - sstep(.7, 1, J.open)), toggles: sstep(.7, 1, J.open) }, dt, 9, { shL: [Math.sin(t * 9) * .2 * (1 - J.open), 0, 0], shR: [Math.sin(t * 8 + 1) * .2 * (1 - J.open), 0, 0] }); }
+      else { const m = Math.min(J.bl, J.br), dl = J.bl - m, dr = J.br - m, nl = sstep(9, 3, J.agl); const e = { thL: [nl * -.35 + Math.sin(t * 1.1) * .04, 0, 0], thR: [nl * -.35 + Math.sin(t * 1.1 + 2) * .04, 0, 0], shL: [nl * .25, 0, 0], shR: [nl * .25, 0, 0], ftL: [-nl * .35, 0, 0], ftR: [-nl * .35, 0, 0], uaL: [0, 0, -1.75 * dl], uaR: [0, 0, 1.75 * dr], head: [.05 + nl * .15, (J.br - J.bl) * -.5, 0] }; hero.pose({ toggles: 1 - m, brakes: m }, dt, 9, e); }
+      hero.col.uFlap.value = damp(hero.col.uFlap.value, clamp((J.air / 55) ** 1.4, .04, 1.5), 5, dt);
+    }
+    hero.alt.value = (J.pos.y - G) / 12000 * 1;
+    if (can.group.visible) { Object.assign(can.s, { line: J.line, open: J.open, bl: J.bl, br: J.br, fr: J.fr }); can.group.position.copy(hero.group.position); can.group.quaternion.copy(hero.group.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(UP, J.twist * (1 - (land?.dead || 0)))); if (land) { can.s.dead = land.dead; can.group.quaternion.copy(land.q); can.group.position.copy(land.cp); } can.group.updateMatrixWorld(true); if (land) can.s.hp = can.group.worldToLocal(hero.group.position.clone()).toArray(); can.update(t, hero.hands(can.group)); }
+    const pd = plane.group.position.distanceTo(cam.position), sc = pd > 320 ? far : near; if (plane.group.parent !== sc) sc.add(plane.group); if (pd > 9000 && phase !== 'plane') plane.group.visible = false;
+  }
+  function touch(fl, tree) {
+    const vs = -J.vel.y, hs = Math.hypot(J.vel.x, J.vel.z), d = Math.hypot(J.pos.x, J.pos.z), water = ter.height(J.pos.x, J.pos.z) < -.4, open = J.mode === 'canopy' || J.open > .8; phase = 'land'; const imp = Math.hypot(vs, Math.max(0, hs - 7) * .6);
+    const grade = !open && vs > 14 ? 4 : water ? 5 : tree ? 6 : imp < 2.4 ? 0 : imp < 4 ? 1 : imp < 6.4 ? 2 : imp < 10 ? 3 : 4; land = { t: 0, vs, hs, d, grade, dead: 0, water, tree, v: J.vel.clone().setY(0), q: new THREE.Quaternion().setFromAxisAngle(UP, J.heading), cp: new V(), fl };
+    J.pos.y = Math.max(J.pos.y, fl + .9); if (grade === 4) { fadeT = .0; fade = .25; hurt = 1; snd.burst(.5, 200, 60, 1.2); } else if (water) snd.burst(1.8, 2400, 300, .9, 'lowpass', 0, .02); else { snd.burst(.25, 320, 80, .7); if (tree) snd.burst(1.2, 3500, 900, .5, 'highpass'); } ui.msg(''); msgT = 0;
+  }
+  function landed(dt) {
+    const L = land; L.t += dt; const g = L.grade, ok = g < 3; L.dead = clamp((L.t - .55) / 2.6, 0, 1); L.v.multiplyScalar(Math.exp(-dt * (L.water ? 3 : L.tree ? 9 : ok ? 1.5 : 2.6))); J.pos.addScaledVector(L.v, dt); const fl = ter.surface(J.pos.x, J.pos.z), sp = L.v.length(); L.cp.lerp(J.pos, L.t < .4 ? 1 : 0); if (L.t < .4) L.cp.copy(J.pos);
+    const yaw = new THREE.Quaternion().setFromAxisAngle(UP, J.heading); hero.col.uFlap.value = .05;
+    if (L.water) { J.pos.y = damp(J.pos.y, fl - .12 + Math.sin(t * 1.8) * .06, 4, dt); J.q.slerp(yaw, 1 - Math.exp(-dt * 3)); hero.pose({ opening: 1 }, dt, 4, { uaL: [0, 0, -.75 + Math.sin(t * 3) * .2], uaR: [0, 0, .75 - Math.sin(t * 3) * .2] }); }
+    else if (g <= 2 && !L.tree) { const run = clamp(sp / 2.5, 0, 1); L.st = (L.st || 0) + sp * dt * 2.5; const s = Math.sin(L.st) * run, c = Math.cos(L.st) * run, imp = Math.exp(-L.t * 4) * (g + .4) * .5; J.pos.y = fl + .945 - imp * .3 - Math.abs(c) * .03; J.q.slerp(yaw.multiply(new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), run * .1)), 1 - Math.exp(-dt * 8)); const ch = sstep(1.6, 2.3, L.t) * (1 - sstep(4.8, 5.8, L.t)) * (g < 2 ? 1 : 0); hero.pose({ stand: (1 - ch) * (1 - imp), cheer: ch, crouch: Math.min(1, imp) }, dt, 10, { thL: [-s * .75, 0, 0], thR: [s * .75, 0, 0], shL: [Math.max(0, c) * 1.1, 0, 0], shR: [Math.max(0, -c) * 1.1, 0, 0], uaL: [0, s * .6, 0], uaR: [0, s * .6, 0], chest: [Math.sin(t * 2) * .012, 0, 0] }); }
+    else { J.pos.y = damp(J.pos.y, fl + (g >= 3 && !L.tree ? .2 : .93), 9, dt); const lie = g >= 3 && !L.tree; J.q.slerp(lie ? yaw.multiply(new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), 1.45)) : yaw, 1 - Math.exp(-dt * 6)); hero.pose(lie ? { lie: 1 } : { stand: 1 }, dt, 7); }
+    if (L.t > (g === 4 ? 1.8 : 4.6) && phase === 'land') { phase = 'done'; finish(); }
+  }
+  function finish() {
+    const L = land, g = L.grade, T = [['იდეალური დაფრენა', 'ფეხზე, რბილად. ასე აკეთებენ პროფესიონალები.'], ['კარგი დაფრენა', 'სუფთა ნაბიჯი მიწაზე. S ბოლომდე მიწიდან 3 მეტრზე ჩამოსწიე და უფრო რბილი იქნება.'], ['უხეში დაფრენა', 'მუხლებმა იგრძნო. მიწიდან 3 მეტრზე ბოლომდე ჩამოსწიე ორივე სამართავი (S).'], ['ტრავმა დაფრენისას', 'სიჩქარე ზედმეტი იყო. დაბლა მკვეთრად ნუ მოუხვევ და დროულად დაამუხრუჭე.'], ['ხტომა ტრაგიკულად დასრულდა', 'გუმბათი დროზე ვერ გაიხსნა. შემდეგზე გახსენი არაუგვიანეს 900 მეტრისა.'], ['წყალში დაფრენა', 'ცოცხალი ხარ და სველი. სამიზნე ნაპირზეა.'], ['ხეზე ან შენობაზე დაეცი', 'დაბრკოლებებს შორი მანძილიდან აუარე გვერდი.']][g];
+    const acc = Math.max(0, Math.round(1500 * Math.exp(-L.d / 70))), soft = [1000, 700, 300, 50, 0, 200, 100][g], tr = g === 4 ? 0 : tricks * 150, mult = 1 + (S.uNight.value > .5 ? .25 : 0) + { storm: .4, rain: .2, snow: .2, fog: .3, windy: .25 }[set.weather] * 1 || 1 + (S.uNight.value > .5 ? .25 : 0); const sc = g === 4 ? 0 : Math.round((acc + soft + tr) * mult); const nb = sc > best; if (nb) { best = sc; try { localStorage.setItem(bestK, best); } catch { /* ignore */ } }
+    myScore = sc; ui.coop(coop, phase, myScore); ui.result({ title: T[0], text: T[1], score: sc.toLocaleString('de-DE').replace('.', ' '), rows: [['სამიზნემდე', L.d < 1000 ? L.d.toFixed(1) + ' მ' : (L.d / 1000).toFixed(2) + ' კმ'], ['ვერტიკალური სიჩქარე', L.vs.toFixed(1) + ' მ/წმ'], ['თავისუფალი ვარდნა', Math.round(J.ffT) + ' წმ'], ['მაქსიმალური სიჩქარე', Math.round(J.maxV * 3.6) + ' კმ/სთ'], ['მაქსიმალური გადატვირთვა', J.gMax.toFixed(1) + ' g'], ['ილეთები', tricks], ['რთული პირობების კოეფიციენტი', '×' + mult.toFixed(2)], ['საუკეთესო შედეგი', best.toLocaleString('de-DE').replace('.', ' ') + (nb && sc ? ', ახალი' : '')]] });
+  }
+
+  // ---------------- camera ----------------
+  function camera(dt) {
+    const p = cs.look, asp = cam.aspect, wide = innerWidth > 820; let fov = 50;
+    if (phase === 'menu') {
+      const m = plane.group.matrixWorld, z = tab === 'gear', pt = asp < 1 ? 1.5 : 1; const a = (z ? .95 : .78) + Math.sin(t * .11) * .14 + cs.az, r = (z ? 3.3 : 6.4) * cs.d * pt, e = (z ? .1 : .13) + Math.sin(t * .17) * .04 + (cs.el - .3) * .8; const tg = new V(.8, 1, 0), o = new V(Math.cos(a - .55) * Math.cos(e), Math.sin(e), Math.sin(a - .55) * Math.cos(e)).multiplyScalar(r); const c = tg.clone().add(o); cam.position.copy(c.applyMatrix4(m)); const right = new V(o.z, 0, -o.x).normalize(); if (wide) tg.addScaledVector(right, -r * .27); else tg.y -= r * .28; cam.up.set(0, 1, 0); cam.lookAt(tg.applyMatrix4(m)); fov = z ? 42 : 48; cs.fov = fov;
+    } else {
+      const inP = phase === 'plane', cn = can.group.visible, hp = hero.group.position; if (camMode === 1 && phase !== 'land' && phase !== 'done') { // helmet camera
+        const hb = hero.helmet, q = new THREE.Quaternion(); hero.group.updateMatrixWorld(true); const e = new V(0, 1.675, .2).add(hb.position).applyMatrix4(hero.b.head.matrixWorld); hero.b.head.getWorldQuaternion(q); const lq = new THREE.Quaternion().setFromEuler(new THREE.Euler(cs.el - .3 + (J.mode === 'free' && !inP ? .55 : .12), cs.az, 0, 'YXZ')); q.multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.PI)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-(cs.el - .3) - (J.mode === 'free' && !inP ? .3 : .15), cs.az, 0, 'YXZ'))); cam.position.copy(e); if (cut) cam.quaternion.copy(q); else cam.quaternion.slerp(q, 1 - Math.exp(-dt * 11)); fov = 82;
+      } else {
+        const free = J.mode === 'free' && phase === 'fly', cine = camMode === 2; let hd = inP ? Math.atan2(exitDir.x, exitDir.z) : J.heading; let dd = hd - cs.hd; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); cs.hd = cut ? hd : cs.hd + dd * (1 - Math.exp(-dt * 2.6)); const op = cn ? sstep(.2, 1, J.open) * (1 - (land?.dead || 0)) : 0; let a = cs.hd + Math.PI + cs.az, e = cs.el, r = (free ? 4.1 : lerp(4.6, 11.5, op)) * cs.d; const tg = hp.clone(); if (inP) { a = cs.hd + 2.0 + cs.az + Math.sin(t * .2) * .1; e = cs.el - .02; r = 5.4 * cs.d; tg.addScaledVector(exitDir, .3); } else if (cine) { a += t * .16 + 1.2; e = .12 + .32 * Math.sin(t * .13) + cs.el - .3; r *= .82; } if (land && !cine) { a = cs.hd + Math.PI + cs.az + sstep(0, 1.7, land.t) * 2.4; r = lerp(9, land.water ? 5.5 : 4.2, sstep(1.4, 4, land.t)) * cs.d; e = lerp(cs.el, land.water ? .3 : .13, sstep(.2, 2, land.t)); }
+        tg.y += op * 2.35 + (land ? .35 : .1); if (free) e += J.pitch * .12; const o = new V(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(r); const c = tg.clone().add(o), fl = ter.surface(c.x, c.z) + .75; if (c.y < fl) c.y = fl; if (cut) { cs.rel = c.clone().sub(hp); cs.lk = tg.clone().sub(hp); } cs.rel.lerp(c.sub(hp), 1 - Math.exp(-dt * 7)); cs.lk.lerp(tg.sub(hp), 1 - Math.exp(-dt * 9)); cam.position.copy(hp).add(cs.rel); const f2 = ter.surface(cam.position.x, cam.position.z) + .6; if (cam.position.y < f2) cam.position.y = f2; cam.up.set(0, 1, 0); cam.lookAt(p.copy(hp).add(cs.lk)); fov = free ? 54 + clamp((J.air - 40) / 45, 0, 1) * 16 : 52;
+      }
+      const sh = phase === 'fly' ? clamp((J.air / 62) ** 2, 0, 1.6) * .0035 + Math.max(0, J.g - 1.7) * .006 : .0008; cam.rotateX(Math.sin(t * 31) * sh * Math.sin(t * 7.7)); cam.rotateY(Math.sin(t * 27 + 1) * sh * Math.sin(t * 6.1)); cam.rotateZ(Math.sin(t * 23 + 2) * sh * .8);
+    }
+    if (window.__fc) { const q = window.__fc; cam.position.set(...q.p); cam.up.set(0, 1, 0); cam.lookAt(...q.l); fov = q.f || 50; cut = cut || q.c; }
+    cs.fov = cut ? fov : damp(cs.fov, fov, 2.5, dt); cam.fov = cs.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  }
+
+  // ---------------- frame ----------------
+  const HELP = { plane: [['Space', 'გადახტომა'], ['V', 'კამერა'], ['თაგვი', 'მიმოხედვა'], ['1–8', 'ამინდი'], ['N', 'დღე / ღამე']], free: [['W', 'წინ სრიალი'], ['Shift', 'ყვინთვა'], ['S', 'შენელება'], ['A D', 'მობრუნება'], ['Q E R F', 'ილეთები'], ['Space', 'პარაშუტი'], ['V', 'კამერა'], ['T', 'შენელებული კადრი']], canopy: [['A D', 'მართვა'], ['S', 'მუხრუჭი / დაფრენა'], ['W', 'დაჩქარება'], ['F', 'დროის აჩქარება'], ['V', 'კამერა'], ['H', 'ეკრანის გასუფთავება']] };
+  let fpsA = 16.7, autoS = .67, slow = 0, good = 0, hold = 4, hudT = 0;
+  function size() { const dpr = Math.min(devicePixelRatio || 1, 2), W0 = innerWidth * dpr, H0 = innerHeight * dpr, k = Math.min(1, 3840 / W0, 2160 / H0); const s = set.mode === 'auto' ? autoS : +set.mode; if (Math.abs(pipe.scale - s) > .001) pipe.scale = s; pipe.size(W0 * k, H0 * k); cam.aspect = innerWidth / innerHeight; }
+  function tick(raw) {
+    const dt0 = Math.min(raw, .05), ff = phase === 'fly' && J.mode === 'canopy' && keys.has('KeyF') ? 4 : 1, dt = paused ? 0 : dt0 * ts * ff; size();
+    fade = damp(fade, fadeT, fadeT ? 2.6 : 9, dt0); if (after && fade < .04) { const f = after; after = null; f(); fadeT = 1; snap = 3; cut = true; } if (land?.grade === 4 && phase !== 'menu' && fadeT === 0 && !after) { fade = Math.max(fade, .18); if (land.t > 1.6) fadeT = 1; } if (phase !== 'land' && phase !== 'done') hurt = damp(hurt, 0, 3, dt0); else hurt = damp(hurt, land?.grade === 4 ? .8 : 0, 2, dt0);
+    if (coop.paired) { ts = 1; paused = false; } game(dt); camera(dt0); coop.update(dt0, t, { phase, plane: plane.group, door: plane.doorPos, cam: cam.position }); const pw = coop.st?.w && coop.live; world(dt || 1e-5); const agl = cam.position.y - ter.surface(cam.position.x, cam.position.z);
+    const air = phase === 'fly' ? J.air : phase === 'menu' || phase === 'plane' ? 46 : 2, vel = phase === 'fly' ? J.vel : phase === 'menu' || phase === 'plane' ? planeV : new V(), below = cam.position.y < groundY() + lerp(W.base, W.top, .5) ? 1 : 0; const w = wind.at(Math.max(agl, 5), t, cam.position).clone();
+    const pr = W.rain * below, ps = W.snow * below; const fallR = w.clone().add(new V(0, -8.5, 0)).sub(vel), fallS = w.clone().multiplyScalar(.9).add(new V(0, -1.4, 0)).sub(vel); fx.update(dt || 1e-5, cam.position, pr > ps ? fallR : fallS, pr, ps, W.storm, { ground: groundY(), base: groundY() + W.base }, clouds, (dl, d) => snd.thunder(dl, d));
+    atm.update(cam.position.y); envT -= dt0; if (envT <= 0 || snap > 0 || Math.abs(cam.position.y - envY) > 260) { envT = 2.4; envY = cam.position.y; const g = atm.gnd.value; const ov = over * (1 - S.uOver.value / Math.max(over, .001)); g.copy(clouds.pass.u.uGnd.value).lerp(new V(.62, .64, .68), ov); near.environment = far.environment = atm.env(); }
+    S.uClipY.value = land?.water ? ter.surface(J.pos.x, J.pos.z) - .02 : pw ? ter.surface(coop.hero.group.position.x, coop.hero.group.position.z) - .02 : -1e4;
+    S.uSunVis.value = damp(S.uSunVis.value, sunVis(phase === 'menu' ? plane.group.position : hero.group.position), snap > 0 ? 99 : 6, .016);
+    ter.update(cam); props.update(cam, S.uWind.value);
+    // shadow cascades: hero/canopy/plane, then two ground cascades when low
+    const hp = hero.group.position, inP = phase === 'menu' || phase === 'plane', cn = can.group.visible, gA = cam.position.y - ter.surface(cam.position.x, cam.position.z), low = gA < 1100; const L0 = inP ? { c: plane.group.position.clone().add(new V(0, .9, 0)), r: 10.5, d: 22, near: 1, bias: .035 } : cn ? { c: hp.clone().add(new V(0, 3.1, 0)), r: 6.2, d: 20, near: 1, bias: .022 } : { c: hp.clone(), r: 1.5, d: 12, near: 1, bias: .009 };
+    const f = new V(0, 0, -1).applyQuaternion(cam.quaternion).setY(0).normalize(), gc = (o) => { const x = cam.position.x + f.x * o, z = cam.position.z + f.z * o; return new V(x, ter.surface(x, z), z); }; const r1 = clamp(gA * .8, 55, 260), r2 = clamp(gA * 2.6, 420, 1300); const fr2 = pipe.frame % 3 === 0 || snap > 0 || cut;
+    pipe.shadows(near, far, [L0, low ? { c: gc(r1 * .6), r: r1, d: 420, near: gA < 90, far: 1, snap: 1, bias: .35 } : null, low ? { c: gc(r2 * .6), r: r2, d: 1700, far: 1, snap: 1, bias: 2.2 } : null]); void fr2;
+    const g = pipe.grade.u; g.uFade.value = fade; g.uHurt.value = hurt; const inC = clamp((W.cov - .5) * 2, 0, 1) * (cam.position.y > groundY() + W.base && cam.position.y < groundY() + W.top ? .5 : 0); g.uDrops.value = damp(g.uDrops.value, camMode === 1 || phase === 'fly' || phase === 'land' || phase === 'done' ? pr * .85 : pr * .3, 1.5, dt0); g.uVel.value = damp(g.uVel.value, clamp(-vel.y / 40, 0, 1.4), 2, dt0);
+    hero.helmet.visible = hero.rig.visible = true; const fp = camMode === 1 && !inP && phase === 'fly' || camMode === 1 && phase === 'plane'; hero.helmet.visible = !fp;
+    pipe.render(cam, near, far, [hero.group.matrixWorld, plane.group.matrixWorld, ...(coop.live ? [coop.hero.group.matrixWorld] : [])], dt0, { agl, cut, snap: snap > 0, sunK: 1 - S.uOver.value * .9, ev: 0 }); if (cut) cut = false; if (snap > 0) snap--; dirty--;
+    ui.tag(coop.live && phase !== 'menu' && phase !== 'done' && !(camMode !== 1 && phase === 'plane' && coop.st.ph === 'plane') ? coop : null, cam, hero.group.position);
+    // hud, audio
+    const phaseN = phase === 'plane' ? 'plane' : J.mode === 'free' ? 'free' : 'canopy'; hudT -= dt0; if (msgT < 1e8 && msgT > 0) { msgT -= dt0; if (msgT <= 0) ui.msg(''); }
+    if (hudT <= 0 && phase !== 'menu') { hudT = .05; const q = phase === 'plane' ? hp : J.pos, v = phase === 'plane' ? planeV : land ? land.v : J.vel, W1 = wind.at(Math.max(q.y - groundY(), 10), t, q), cd = Math.atan2(-Math.sin(cs.hd + cs.az + (camMode === 2 ? 0 : 0)), 0); void cd; const cf = new V(0, 0, -1).applyQuaternion(cam.quaternion), ca = Math.atan2(cf.x, cf.z), rel = (x, z) => ca - Math.atan2(x, z); ui.hud({ agl: q.y - ter.surface(q.x, q.z) - .9, vs: v.y, hs: Math.hypot(v.x, v.z), g: phase === 'fly' ? J.g : 1, dist: Math.hypot(q.x, q.z), wind: Math.hypot(W1.x, W1.z), wbrg: rel(W1.x, W1.z), brg: rel(-q.x, -q.z), temp: temperature(q.y) + (set.weather === 'snow' ? -16 : 0), time, phase: { plane: 'თვითმფრინავში', free: 'თავისუფალი ვარდნა', canopy: land ? (land.water ? 'წყალში' : 'მიწაზე') : J.mode === 'deploy' ? 'იხსნება' : 'გუმბათის ქვეშ' }[phaseN], help: HELP[phaseN], canopy: phaseN === 'canopy' && !land, bl: J.bl, br: J.br, fps: Math.round(1000 / fpsA) + ' FPS, ' + pipe.w + '×' + pipe.h + ' → ' + pipe.W + '×' + pipe.H }); }
+    snd.update(dt0, { air: phase === 'land' || phase === 'done' ? wind.speed : air, inside: phase === 'plane' ? 1 : phase === 'menu' ? .2 : 0, engine: inP ? 1 : clamp(1 - J.t / 5, 0, 1) * .8, rain: pr, flap: phase === 'fly' ? (J.mode === 'free' ? clamp(J.air / 55, 0, 1.4) * .45 : J.mode === 'deploy' ? 1 : .12 + (J.bl + J.br) * .1) : 0, ground: (phase === 'land' || phase === 'done') || phase === 'fly' && J.agl < 70, night: S.uNight.value });
+    renderer.info.reset();
+  }
+  await say('შეიდერები და განათება', .82); ui.mode('menu'); fade = 0; fadeT = 1; size(); tick(.016); await say('თითქმის მზადაა', .95); tick(.016); gl.finish(); const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); document.getElementById('load').classList.add('off'); coop.auto();
+  let last = performance.now(), run = true; const loop = (n) => { if (!run) return; requestAnimationFrame(loop); const r = (n - last) / 1000; last = n; if (r <= 0) return; tick(r); if (document.hidden || r > .25) return; fpsA = lerp(fpsA, r * 1000, .05); if (set.mode === 'auto') { hold -= r; if (hold < 0) { if (fpsA > 19.5) { good = 0; if (++slow > 25 && autoS > .4) { autoS = Math.max(.4, autoS - .08); hold = 1.5; slow = 0; } } else { slow = 0; } } } }; requestAnimationFrame(loop);
+  window.shot = (o = {}) => { run = false; for (const k in o.set || {}) { set[k] = o.set[k]; if (k === 'weather') { wind.speed = WEATHER[set.weather].wind; } if (k === 'place') { ter.generate(set.place); props.populate(ter, set.place); shadowKey = ''; } } colors(); ui.sync(); window.__fc = o.fc; snap = 3; cut = true; document.getElementById('menu').style.display = o.ui ? '' : 'none'; for (let i = 0; i < (o.n || 40); i++) { tick(o.dt || .016); if (i % 8 === 0) gl.finish(); } return { ground: groundY(), w: pipe.w }; };
+  window.game = { coop, board, tick, set, ui, J, S, cs, cam, pipe, ter, props, hero, can, plane, W, renderer, wind, keys, jump, pull, startRun, toMenu, atm, clouds, stop: () => { run = false; }, get phase() { return phase; }, set phase(x) { phase = x; }, cut: () => { cut = true; snap = 3; }, mode: (m) => { camMode = m; cut = true; }, near, far };
+}
+function fail(m) { document.getElementById('lt').textContent = m; document.getElementById('load').classList.add('err'); }
+boot().catch((e) => { console.error(e); fail('ჩატვირთვა ვერ მოხერხდა: ' + e.message); });

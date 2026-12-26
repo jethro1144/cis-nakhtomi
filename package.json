@@ -1,0 +1,1 @@
+{"name":"skydive","private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"@fontsource-variable/noto-sans-georgian":"^6.0.0","esbuild":"^0.25.10","peerjs":"^1.5.5","three":"^0.180.0"}}

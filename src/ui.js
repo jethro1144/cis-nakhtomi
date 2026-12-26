@@ -1,0 +1,60 @@
+import { WEATHER, PLACES, TIMES, SW, PATS, MODES } from './data.js';
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const cl = '<path d="M7 17h10.5a3.5 3.5 0 0 0 .4-7 5.5 5.5 0 0 0-10.6-1.3A4.2 4.2 0 0 0 7 17z"/>', IC = {
+  clear: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+  cumulus: '<path d="M8.2 7.4a3.6 3.6 0 0 1 6-1.6M10 2v1.4M4.6 4.6l1 1M3 9.5h1.3"/><g transform="translate(1.5 2.5)">' + cl + '</g>', overcast: '<g transform="translate(-1 2)">' + cl + '</g><path d="M13 5.2a4.6 4.6 0 0 1 8.2 2.6"/>',
+  fog: '<path d="M4 7h13M7 11h14M3 15h15M7 19h11"/>', rain: '<g transform="translate(0 -3.5)">' + cl + '</g><path d="M8 17l-1.2 3.5M12.5 17l-1.2 3.5M17 17l-1.2 3.5"/>',
+  storm: '<g transform="translate(0 -3.5)">' + cl + '</g><path d="M13 14.5l-3 4h3.4l-2 3.5"/>', snow: '<g transform="translate(0 -3.5)">' + cl + '</g><path d="M8 17.5v.1M12 19v.1M16 17.5v.1M10 21.5v.1M14 21.5v.1" stroke-width="2.4"/>', windy: '<path d="M3 9h11.5a2.7 2.7 0 1 0-2.6-3.4M3 13h15.5a2.8 2.8 0 1 1-2.7 3.6M3 17h8a2.2 2.2 0 1 1-2.1 2.8"/>' };
+const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
+const hm = (t) => { t = ((t % 24) + 24) % 24; const m = Math.round(t * 60) % 1440; return String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+
+export class UI {
+  constructor(set, on) {
+    this.set = set; this.on = on; this.el = Object.fromEntries($$('[id]').map((e) => [e.id, e]));
+    const E = this.el;
+    E.places.innerHTML = PLACES.map((p, i) => `<button data-v="${i}"><b>${p.n}</b><span>${p.d}</span></button>`).join('');
+    E.weather.innerHTML = Object.entries(WEATHER).map(([k, w]) => `<button data-v="${k}">${svg(k)}<span>${w.n}</span></button>`).join('');
+    E.times.innerHTML = TIMES.map(([n, t]) => `<button data-v="${t}">${n}</button>`).join('');
+    E.modes.innerHTML = MODES.map(([v, n]) => `<button data-v="${v}">${n}</button>`).join('');
+    E.pats.innerHTML = PATS.map((n, i) => `<button data-v="${i}">${n}</button>`).join('');
+    const pick = (box, key, num) => box.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this.change(key, num ? +b.dataset.v : b.dataset.v); });
+    pick(E.places, 'place', 1); pick(E.weather, 'weather'); pick(E.times, 'time', 1); pick(E.modes, 'mode'); pick(E.pats, 'pat', 1);
+    const rng = (id, key) => E[id].addEventListener('input', () => this.change(key, +E[id].value)); rng('alt', 'alt'); rng('time', 'time'); rng('wind', 'wind');
+    $$('.sw').forEach((r) => { const k = r.dataset.k; r.innerHTML = SW.map((c) => `<button style="--c:${c}" data-v="${c}" aria-label="${r.dataset.n} ${c}"></button>`).join('') + `<label class="any"><input type="color" id="c-${k}" aria-label="${r.dataset.n}, თავისუფალი ფერი"></label>`; r.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this.change(k, b.dataset.v); }); $('input', r).addEventListener('input', (e) => this.change(k, e.target.value)); });
+    $$('#tabs button').forEach((b) => b.addEventListener('click', () => this.tab(b.dataset.t)));
+    E.go.addEventListener('click', () => on.start()); E.again.addEventListener('click', () => on.start()); E.toMenu.addEventListener('click', () => on.menu()); E.back.addEventListener('click', () => on.menu()); E.snd.addEventListener('click', () => this.change('sound', !set.sound)); E.full.addEventListener('click', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); });
+    E.quick.innerHTML = Object.entries(WEATHER).map(([k, w], i) => `<button data-v="${k}" title="${w.n} (${i + 1})" aria-label="${w.n}">${svg(k)}</button>`).join('') + `<button data-n="1" title="დღე / ღამე (N)" aria-label="დღე ან ღამე"><svg viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg></button>`; E.quick.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; b.dataset.n ? on.night() : this.change('weather', b.dataset.v); b.blur(); });
+    let tk = ''; for (let i = 0; i < 48; i++) { const a = i / 48 * 6.2832, L = i % 4 === 0; tk += `<line x1="${50 + Math.sin(a) * 44}" y1="${50 - Math.cos(a) * 44}" x2="${50 + Math.sin(a) * (L ? 38 : 41)}" y2="${50 - Math.cos(a) * (L ? 38 : 41)}"/>`; } for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832; tk += `<text x="${50 + Math.sin(a) * 31}" y="${50 - Math.cos(a) * 31 + 2.6}">${i}</text>`; } E.ticks.innerHTML = tk; const arc = (a, b) => { const p = (q) => `${50 + Math.sin(q) * 44} ${50 - Math.cos(q) * 44}`; return `M${p(a)}A44 44 0 0 1 ${p(b)}`; }; E.zr.setAttribute('d', arc(0, .9 / 12 * 6.2832)); E.zy.setAttribute('d', arc(.9 / 12 * 6.2832, 1.7 / 12 * 6.2832));
+    E.coopGo.addEventListener('click', () => on.coopToggle()); E.coopCp.addEventListener('click', async () => { E.coopLn.select(); let ok = false; try { await navigator.clipboard.writeText(E.coopLn.value); ok = true; } catch { ok = document.execCommand?.('copy'); } E.coopCp.textContent = ok ? 'დაკოპირდა' : 'დააჭირე Ctrl+C'; setTimeout(() => { E.coopCp.textContent = 'კოპირება'; }, 2000); }); E.coopName.addEventListener('change', () => on.coopName(E.coopName.value)); E.coopName.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') E.coopName.blur(); });
+    this.sync(); this.tab('jump');
+  }
+  change(k, v) { this.set[k] = v; this.on.change(k, v); this.sync(); }
+  tab(t) { $$('#tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.t === t)); $$('.pane').forEach((p) => { p.hidden = p.dataset.p !== t; }); this.on.tab(t); }
+  sync() {
+    const s = this.set, E = this.el, mark = (b, v) => $$('button', b).forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === String(v)));
+    mark(E.places, s.place); mark(E.weather, s.weather); mark(E.modes, s.mode); mark(E.pats, s.pat); mark(E.quick, s.weather); $$('button', E.times).forEach((b) => b.setAttribute('aria-pressed', Math.abs(+b.dataset.v - s.time) < .02));
+    E.alt.value = s.alt; E.altV.textContent = s.alt.toLocaleString('de-DE').replace('.', ' ') + ' მ'; const ff = Math.max(0, (s.alt - 1000) / 53 + 4); E.altN.textContent = s.alt <= 1300 ? 'პარაშუტი მაშინვე გახსენი' : `თავისუფალი ვარდნა ≈ ${Math.round(ff)} წმ`;
+    E.time.value = s.time; E.timeV.textContent = hm(s.time); E.wind.value = s.wind; E.windV.textContent = s.wind.toFixed(1) + ' მ/წმ'; $$('.sw').forEach((r) => { mark(r, s[r.dataset.k]); $('input', r).value = s[r.dataset.k]; }); E.snd.textContent = s.sound ? 'ხმა ჩართულია' : 'ხმა გამორთულია'; this.canopy();
+  }
+  canopy() { const s = this.set, A = s.c1, B = s.c2, C = s.c3; let h = ''; const top = (u) => 26 + 40 * (u - .5) ** 2 * 4 * .8, X = (u) => 20 + 260 * u; for (let i = 0; i < 9; i++) { const a = i / 9, b = (i + 1) / 9, k = Math.abs(i - 4); const f = s.pat === 0 ? [B, A, C, A, B][k] : s.pat === 1 ? A : s.pat === 2 ? (i % 2 ? B : A) : k === 4 ? C : A; const y0 = top(a), y1 = top(b), H = 46; const d = (p, q) => `M${X(a)} ${y0 + H * p}Q${X((a + b) / 2)} ${(y0 + y1) / 2 + H * p - 5} ${X(b)} ${y1 + H * p}L${X(b)} ${y1 + H * q}Q${X((a + b) / 2)} ${(y0 + y1) / 2 + H * q - 5} ${X(a)} ${y0 + H * q}Z`; h += `<path d="${d(0, 1)}" fill="${f}"/>`; if (s.pat === 1) h += `<path d="${d(.42, .62)}" fill="${B}"/><path d="${d(.62, .86)}" fill="${C}"/>`; if (s.pat === 2) h += `<path d="${d(0, .1)}" fill="${C}"/><path d="${d(.9, 1)}" fill="${C}"/>`; h += `<path d="M${X(a)} ${y0 + 46}L150 150M${X(b)} ${y1 + 46}L150 150" class="ln"/>`; } if (s.pat === 3) h += `<circle cx="150" cy="50" r="19" fill="${A}" stroke="${B}" stroke-width="4"/><path d="M150 34v32M134 50h32" stroke="${B}" stroke-width="6"/>`; this.el.cprev.innerHTML = h; }
+  mode(m) { document.body.dataset.m = m; }
+  hud(d) {
+    const E = this.el, t = (e, v) => { if (e._t !== v) { e._t = v; e.textContent = v; } };
+    t(E.hAlt, Math.max(0, Math.round(d.agl)).toLocaleString('de-DE').replace('.', ' ')); E.needle.setAttribute('transform', `rotate(${(d.agl / 1000) * 30} 50 50)`); t(E.hV, Math.round(Math.abs(d.vs) * 3.6)); t(E.hH, Math.round(d.hs * 3.6)); t(E.hG, d.g.toFixed(1)); t(E.hD, d.dist > 995 ? (d.dist / 1000).toFixed(1) + ' კმ' : Math.round(d.dist) + ' მ'); t(E.hW, d.wind.toFixed(1)); t(E.hT, d.temp.toFixed(0) + '°'); t(E.hC, hm(d.time));
+    E.arrow.setAttribute('transform', `rotate(${d.brg * 57.3} 50 50)`); E.wArrow.setAttribute('transform', `rotate(${d.wbrg * 57.3} 50 50)`); t(E.phase, d.phase); t(E.fps, d.fps); const h = d.phase === 'მიწაზე' || d.phase === 'წყალში' ? this._none ||= [] : d.help; if (this._h !== h) { this._h = h; E.help.innerHTML = h.map(([k, v]) => `<div><kbd>${k}</kbd>${v}</div>`).join(''); }
+    E.bl.style.transform = `scaleY(${d.bl})`; E.br.style.transform = `scaleY(${d.br})`; E.tog.hidden = !d.canopy;
+  }
+  msg(m, hot) { const e = this.el.msg; if (this._m !== m) { this._m = m; e.textContent = m || ''; e.hidden = !m; } e.classList.toggle('hot', !!hot); }
+  coop(c, phase, mine) { // names come from another page: textContent only
+    const E = this.el, s = c.status, n = c.info?.name, other = c.others ? ` ამ გვერდზე ახლა კიდევ ${c.others} ადამიანია.` : ''; if (document.activeElement !== E.coopName) E.coopName.value = c.name;
+    E.coopLk.hidden = !c.link || s === 'paired' || s === 'full'; if (E.coopLn.value !== c.link) E.coopLn.value = c.link; E.coopTx.textContent = (c.p2p && { off: 'დააჭირე ღილაკს და მეგობარს ბმული გაუგზავნე. ანგარიში არავის სჭირდება.', waiting: (c.gone ? `${c.gone} გავიდა. ` : '') + 'გაუგზავნე ეს ბმული მეგობარს. როგორც კი გახსნის, თავისით შემოგიერთდება.', error: 'კავშირი ვერ დამყარდა, თავიდან ვცდი…' }[s]) || { none: window.claude?.use ? 'კავშირი მიუწვდომელია. ორივე მოთამაშე Claude-ის ანგარიშით უნდა იყოს შესული, მეგობარი კი ამ გვერდზე ელფოსტით მოწვეული.' : 'მუშაობს მხოლოდ ონლაინ გვერდზე, არა ჩამოტვირთულ ფაილში.', connecting: 'ვუკავშირდები…', off: 'ორივემ დააჭირეთ ამ ღილაკს და ერთი თვითმფრინავიდან გადახტებით.' + other, joining: 'ვერთდები…', waiting: (c.gone ? `${c.gone} გავიდა. ` : '') + 'ველოდები მეორე მოთამაშეს.' + other, full: 'ორი მოთამაშე უკვე თამაშობს. ადგილი როცა გათავისუფლდება, თავისით შეხვალ.', paired: `${n} შენთანაა. ადგილი, ამინდი და დრო საერთოა. როცა ერთ-ერთი თვითმფრინავში ავა, მეორეც აჰყვება.`, error: 'შეერთება ვერ მოხერხდა. სცადე კიდევ ერთხელ.' }[s];
+    E.coopGo.textContent = c.on ? 'მარტო თამაში' : 'ერთად თამაში'; E.coopGo.disabled = ['none', 'connecting', 'joining'].includes(s); E.coopGo.setAttribute('aria-pressed', c.on); E.coopBox.dataset.s = s;
+    const P = E.pair; P.hidden = !(c.paired && phase === 'done'); if (!P.hidden) { const o = c.st?.sc ?? -1; P.textContent = o < 0 ? `${n} ჯერ ჰაერშია` : `${n}: ${o.toLocaleString('de-DE').replace('.', ' ')}. ` + (o === mine ? 'ფრე!' : o > mine ? `${n} იგებს` : 'შენ იგებ!'); }
+  }
+  tag(c, cam, me) {
+    const e = this.el.tag; if (!c) { if (!e.hidden) e.hidden = true; return; } e.hidden = false; const p = c.hero.group.position.clone(), d = p.distanceTo(me); p.y += c.can.group.visible ? .9 : .75; p.applyMatrix4(cam.matrixWorldInverse); const back = p.z > 0, h = Math.tan(cam.fov * Math.PI / 360) * Math.max(Math.abs(p.z), .01); let x = p.x / (h * cam.aspect), y = p.y / h; const m = Math.max(Math.abs(x), Math.abs(y)); const off = back || m > .9; if (off) { const k = .8 / Math.max(m, 1e-3); x = Math.max(-.8, Math.min(.8, x * k)); y = Math.max(-.3, Math.min(.62, y * k)); }
+    e.style.transform = `translate(${((x * .5 + .5) * innerWidth).toFixed(1)}px,${((.5 - y * .5) * innerHeight).toFixed(1)}px) translate(-50%,${off ? '-50%' : '-130%'})`; const T = `${c.info.name}, ${d < 1000 ? Math.round(d) + ' მ' : (d / 1000).toFixed(1) + ' კმ'}`; if (this._tag !== T) { this._tag = T; e.textContent = T; } e.classList.toggle('off', off);
+  }
+  result(r) { const E = this.el; E.rT.textContent = r.title; E.rD.textContent = r.text; E.rS.textContent = r.score; E.rows.innerHTML = r.rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join(''); this.mode('result'); }
+}
+export { hm };
