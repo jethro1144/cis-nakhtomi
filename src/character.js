@@ -63,6 +63,9 @@ const POSES = { // [rx,ry,rz] for the left side; the right side mirrors unless g
   track: { spine: [.1, 0, 0], chest: [.08, 0, 0], neck: [-.35, 0, 0], head: [-.3, 0, 0], uaL: [0, .3, -.92], faL: [0, -.08, .08], thL: [.05, 0, .13], shL: [.06, 0, 0], ftL: [.9, 0, 0] },
   dive: { neck: [-.18, 0, 0], head: [-.2, 0, 0], uaL: [0, .12, -1.36], faL: [0, -.06, .02], thL: [.02, 0, .035], shL: [.05, 0, 0], ftL: [1, 0, 0] },
   pull: { spine: [-.12, 0, 0], chest: [-.16, 0, 0], neck: [-.2, 0, 0], head: [-.2, 0, 0], uaL: [0, .1, .75], faL: [0, 0, .75], uaR: [0, -.75, 1.05], faR: [0, .85, .1], thL: [.2, 0, .32], shL: [.8, 0, 0], ftL: [.5, 0, 0] },
+  wing: { spine: [-.03, 0, 0], chest: [-.05, 0, 0], neck: [-.32, 0, 0], head: [-.34, 0, 0], uaL: [0, .1, -.5], faL: [0, 0, .06], haL: [0, 0, -.1], thL: [.05, 0, .3], shL: [.05, 0, 0], ftL: [.95, 0, 0] },
+  wingDive: { neck: [-.25, 0, 0], head: [-.28, 0, 0], uaL: [0, .1, -1.05], faL: [0, 0, .04], thL: [.03, 0, .12], shL: [.04, 0, 0], ftL: [1, 0, 0] },
+  wingFlare: { spine: [.05, 0, 0], chest: [.05, 0, 0], neck: [-.36, 0, 0], head: [-.36, 0, 0], uaL: [0, .22, -.3], faL: [0, -.12, .08], thL: [.12, 0, .36], shL: [.12, 0, 0], ftL: [.8, 0, 0] },
   opening: { chest: [.06, 0, 0], neck: [-.35, 0, 0], head: [-.35, 0, 0], uaL: [0, -.3, .95], faL: [0, -.1, .55], thL: [-.45, 0, .16], shL: [.35, 0, 0], ftL: [.5, 0, 0] },
   toggles: { neck: [-.05, 0, 0], uaL: [0, -.42, .98], faL: [0, -.15, .5], thL: [-.28, 0, .07], shL: [.42, 0, 0], ftL: [.35, 0, 0] },
   brakes: { neck: [.1, 0, 0], uaL: [0, -.2, -1.05], faL: [0, -.42, 0], thL: [-.42, 0, .06], shL: [.4, 0, 0], ftL: [.1, 0, 0] },
@@ -120,6 +123,7 @@ export class Character {
     const wr = []; wr.push({ g: new THREE.CylinderGeometry(.034, .037, .02, 28), m: M4(.69, 1.476, -.01), c: C(.02, .02, .022) }, { g: new THREE.TorusGeometry(.049, .009, 8, 24), m: M4(.69, 1.427, -.01, 0, Math.PI / 2), c: C(.02, .02, .02) }); at(merge(wr), mat({ vertexColors: true, roughness: .5 }, { id: 1 }), 'faL');
     this.alt = { value: 0 }; const face = new THREE.CircleGeometry(.031, 28); face.rotateX(-Math.PI / 2); face.translate(.69, 1.4872, -.01);
     at(face, mat({ roughness: .12 }, { id: 1, uniforms: { uAlt: this.alt }, head: 'uniform float uAlt;', color: '{vec2 p=(vOb.xz-vec2(.69,-.01))/.031;float r=length(p),a=fract(atan(p.y,p.x)/6.2832+.25);vec3 c=vec3(.85);if(r>.55&&r<.95){if(a<.28)c=a<.19?vec3(.8,.05,.03):vec3(.85,.7,.05);if(abs(fract(a*12.)-.5)>.45)c=vec3(.02);}float t=uAlt*6.2832-1.5708;vec2 d=vec2(cos(t),sin(t));float k=dot(p,d);if(k>0.&&k<.8&&abs(p.x*d.y-p.y*d.x)<.06)c=vec3(.02);diffuseColor.rgb=c;}', emis: 'totalEmissiveRadiance+=diffuseColor.rgb*uNight*.35;' }), 'faL');
+    this.wingsuit(sk, inner, col);
     inner.position.y = -.96;
     this.w = { stand: 1 }; this.runT = 0;
   }
@@ -132,6 +136,18 @@ export class Character {
       this.b[n].rotation.set(c[0], c[1], c[2]);
     }
   }
+  // ram-air wings between the arms, the body and the legs; off for ordinary jumps
+  wingsuit(sk, inner, col) {
+    const ix = (k) => ORDER.indexOf(k), make = (NU, NV, at) => { const P = [], U = [], SI = [], SW = [], I = []; for (const f of [1, -1]) { const o = P.length / 3; for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { const u = i / NU, v = j / NV, a = at(u, v), th = Math.sin(Math.PI * Math.min(1, u * 1.02)) ** .6 * Math.sin(Math.PI * Math.min(1, .06 + v * .94)) ** .7 * a.th; P.push(a.p[0], a.p[1], a.p[2] + f * th * (f > 0 ? .75 : 1.25)); U.push(u, v); const w = Object.entries(a.w).filter((q) => q[1] > .001).sort((q, r) => r[1] - q[1]).slice(0, 4), s = w.reduce((q, r) => q + r[1], 0); for (let k = 0; k < 4; k++) { SI.push(w[k] ? ix(w[k][0]) : 0); SW.push(w[k] ? w[k][1] / s : 0); } } for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = o + j * (NU + 1) + i, b = a + NU + 1; f > 0 ? I.push(a, a + 1, b, a + 1, b + 1, b) : I.push(a, b, a + 1, a + 1, b, b + 1); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aW', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4)); g.setIndex(I); g.computeVertexNormals(); return g; };
+    const arm = (S) => { const k = S === 'L' ? 1 : -1; return make(20, 16, (u, v) => { const x = .15 + .55 * u, yb = lerp(.6, 1.36, u ** 1.25) + .1 * Math.sin(Math.PI * u), y = lerp(1.435, yb, v), el = sstep(.42, .52, x), b = (1 - u) ** 1.3 * sstep(0, .25, v) + (u < .04 ? .6 : 0), a = Math.max(0, 1 - b), w = {}; const s = 1 - v * .55 * (1 - u); w['ua' + S] = a * (1 - el) * s; w['fa' + S] = a * el * s; const bd = b + a * (1 - s), h = sstep(1.28, 1.05, y), l = sstep(.98, .78, y); w.chest = bd * (1 - h); w.hips = bd * h * (1 - l); w['th' + S] = bd * h * l; return { p: [k * x, y, -.012 - .02 * v], w, th: .05 }; }); };
+    const leg = make(22, 16, (u, v) => { const y = lerp(.86, .1, v), hw = lerp(.1, .11, v), x = lerp(-hw, hw, u), l = sstep(0, 1, u), kn = sstep(.56, .44, y), w = { thL: l * (1 - kn), shL: l * kn, thR: (1 - l) * (1 - kn), shR: (1 - l) * kn }, h = sstep(.8, .88, y); for (const n in w) w[n] *= 1 - h * .6; w.hips = h * .6; return { p: [x, y - .05 * Math.sin(Math.PI * u) * v, -.01], w, th: .055 }; });
+    const m = (part) => mat({ roughness: .62, sheen: .4, sheenRoughness: .5, sheenColor: 0x777777, side: THREE.DoubleSide }, { id: 1, uniforms: col, vHead: 'attribute vec2 aW;varying vec2 vW2;uniform float uFlap;', vert: `vW2=aW;{float e=${part ? 'smoothstep(.55,1.,aW.y)*sin(3.1416*aW.x)' : 'smoothstep(.5,1.,aW.y)*sin(3.1416*min(aW.x*.9+.1,1.))'};transformed+=objectNormal*uFlap*(.0035*sin(uTime*61.+aW.x*31.+aW.y*17.)+.011*e*sin(uTime*47.-aW.y*23.+aW.x*13.));}`,
+      head: `varying vec2 vW2;uniform vec3 uA,uB,uC;float bumpH(vec3 p){float c=fract(vW2.${part ? 'x*7.' : 'y*6.'});return .012*pow(sin(3.1416*c),.5)+.0016*sin(p.x*260.+sin(p.y*90.))*sin(p.y*210.);}`,
+      color: `{vec2 w=vW2;vec3 c=uA;float e=${part ? 'abs(w.x-.5)*2.' : 'w.x'};float k=${part ? 'w.y-.62-.16*e' : 'w.y-.66+.34*w.x'};float a=fwidth(k)+1e-4;c=mix(c,uB,smoothstep(-a,a,k));c=mix(uC,c,smoothstep(-a,a,abs(k)-.022));${part ? '' : 'c=mix(uB,c,smoothstep(.05,.056,w.y));'}float r=abs(fract(${part ? 'w.x*7.' : 'w.y*6.'}+.5)-.5);c*=mix(.72,1.,smoothstep(.015,.05,r));if(!gl_FrontFacing)c*=.8;diffuseColor.rgb=c;}`, normal: BUMP(1, 9) });
+    this.wings = [[arm('L'), 0], [arm('R'), 0], [leg, 1]].map(([g, p]) => { const o = new THREE.SkinnedMesh(g, m(p)); inner.add(o); o.bind(sk, new THREE.Matrix4()); o.frustumCulled = false; o.layers.enable(1); o.visible = false; return o; });
+  }
+  suitUp(on, arms = true) { this.wings[0].visible = this.wings[1].visible = on && arms; this.wings[2].visible = on; }
   shoulder(S) { return this.b['ua' + S].getWorldPosition(new THREE.Vector3()); }
   // two-bone IK: palm of side S to a world point, blended in and out; call after pose()
   reach(S, p, w, dt) {

@@ -22,11 +22,11 @@ export class Wind {
 export class Jumper {
   constructor(wind) { this.wind = wind; this.pos = new V(); this.vel = new V(); this.q = new THREE.Quaternion(); this.reset(); }
   reset() {
-    Object.assign(this, { mode: 'plane', heading: 0, yawRate: 0, pitch: 0, roll: 0, trick: null, spin: 0, flips: 0, depT: 0, line: 0, open: 0, bl: 0, br: 0, fr: 0, bank: 0, stall: 0, g: 1, gMax: 1, air: 0, dens: 1.2, t: 0, ffT: 0, canT: 0, maxV: 0, up: new V(0, 1, 0), aad: false, terminal: 0, twist: 0 });
+    Object.assign(this, { mode: 'plane', heading: 0, yawRate: 0, pitch: 0, roll: 0, trick: null, spin: 0, flips: 0, depT: 0, line: 0, open: 0, bl: 0, br: 0, fr: 0, bank: 0, stall: 0, g: 1, gMax: 1, air: 0, dens: 1.2, t: 0, ffT: 0, canT: 0, maxV: 0, up: new V(0, 1, 0), aad: false, terminal: 0, twist: 0, ca: .5, phi: 0, wT: 0, wing: false });
     this.lastA = new V(); this.airV = new V();
   }
-  exit(pos, vel, heading) { this.pos.copy(pos); this.vel.copy(vel); this.heading = heading; this.mode = 'free'; this.ffT = 0; }
-  deploy(auto) { if (this.mode !== 'free') return false; this.mode = 'deploy'; this.depT = 0; this.line = 0; this.open = 0; this.aad = !!auto; this.depAlt = this.agl; this.twist = clamp(this.yawRate * .5 + this.trickRate() * .4, -1.6, 1.6); return true; }
+  exit(pos, vel, heading) { this.pos.copy(pos); this.vel.copy(vel); this.heading = heading; this.mode = this.wing ? 'wing' : 'free'; this.ffT = this.wT = 0; }
+  deploy(auto) { if (this.mode !== 'free' && this.mode !== 'wing') return false; this.mode = 'deploy'; this.depT = 0; this.line = 0; this.open = 0; this.aad = !!auto; this.depAlt = this.agl; this.twist = clamp(this.yawRate * .5 + this.trickRate() * .4, -1.6, 1.6); return true; }
   trickRate() { return this.trick ? 1 : 0; }
 
   step(dt, inp, agl, time) {
@@ -47,6 +47,17 @@ export class Jumper {
       F.set(-A[0] * lv.x, -A[1] * lv.y, -A[2] * lv.z).multiplyScalar(.5 * rho * sp).applyQuaternion(this.q);
       F.addScaledVector(rel, .11 * trk * (1 - dv) * q); // cambered tracking body adds lift
       this.terminal = Math.sqrt(2 * MASS * G / (rho * lerp(A[2], A[1], Math.sin(clamp(this.pitch, 0, 1.5)) ** 2)));
+    } else if (this.mode === 'wing') {
+      // wingsuit: a lift/drag polar with the best glide near 3.2. The arms and hips set the lift area (CL·A, m²), the bank turns the lift.
+      this.wT += dt; const auth = clamp(q / 420, 0, 1), dive = inp.dive ? 1 : 0; this.phi = damp(this.phi, inp.turn * 1.02 * auth, 2.7, dt); this.pitch = damp(this.pitch, dive ? 1 : inp.pitch, 3, dt);
+      let ca = dive ? .15 : inp.pitch > 0 ? lerp(.68, .31, inp.pitch) : lerp(.68, 1.12, -inp.pitch); ca = Math.min(ca * Math.min(1.35, Math.cos(this.phi) ** -.8), 2.7 * MASS * G / Math.max(q, 1)); this.ca = damp(this.ca, ca, 3.4, dt);
+      if (this.trick) { const T = this.trick; T.t += dt / T.d; if (T.t >= 1) { this.trick = null; this.flips++; } }
+      const hv = Math.hypot(va.x, va.z); if (hv > 4) { const d = Math.atan2(va.x, va.z) - this.heading; this.heading += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-dt * 9)); }
+      const f = new V(Math.sin(this.heading), 0, Math.cos(this.heading)), side = new V().crossVectors(UP, f); side.addScaledVector(vh, -side.dot(vh)).normalize(); const ld = new V().crossVectors(vh, side).applyAxisAngle(vh, this.phi);
+      const roll = this.trick ? this.trick.s * this.ease(this.trick.t) * 6.2832 : 0, c = this.ca * (this.trick ? .55 : 1), cd = .105 + .235 * c * c + (this.trick ? .05 : 0) + .012 * this.wind.turb * Math.sin(time * 5.1); this.roll = -this.phi;
+      F.addScaledVector(ld, q * c).addScaledVector(vh, -q * cd);
+      const al = lerp(1.3, .1 + .3 * this.ca, sstep(9, 34, sp)), y = vh.clone().multiplyScalar(Math.cos(al)).addScaledVector(ld, Math.sin(al)), z = vh.clone().multiplyScalar(Math.sin(al)).addScaledVector(ld, -Math.cos(al)); if (roll) z.applyAxisAngle(y, roll);
+      const x = new V().crossVectors(y, z); this.q.slerp(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), 1 - Math.exp(-dt * (this.trick ? 24 : lerp(2.4, 9, sstep(.3, 2.2, this.wT)))));
     } else if (this.mode === 'deploy' || this.mode === 'canopy') {
       this.depT += dt; const inflating = this.mode === 'deploy';
       if (inflating) {
@@ -77,7 +88,7 @@ export class Jumper {
     a.y -= G; this.vel.addScaledVector(a, dt); this.pos.addScaledVector(this.vel, dt); this.maxV = Math.max(this.maxV, this.vel.length());
   }
   ease(t) { return t * t * (3 - 2 * t); }
-  doTrick(a, s) { if (this.mode === 'free' && !this.trick && this.air > 32) { this.trick = { a, s, t: 0, d: a === 'x' ? 1.35 : .95 }; return true; } return false; }
+  doTrick(a, s) { if (this.mode === 'wing') { if (this.trick || this.air < 32) return false; this.trick = { a: 'y', s, t: 0, d: 1.15 }; return true; } if (this.mode === 'free' && !this.trick && this.air > 32) { this.trick = { a, s, t: 0, d: a === 'x' ? 1.35 : .95 }; return true; } return false; }
 }
 
 // Upwind release point so that a mid-range deployment drifts back over the target.

@@ -3,13 +3,13 @@ import { COMMON, NOISE2, LIGHT, CLOUD, SHADOW, TERR } from './glsl.js';
 import { S } from './shared.js';
 
 // reflection ray against the height field: what a glossy surface in the sky really mirrors is the land below
-const TRACE = `uniform float uRefl;
+const TRACE = `uniform float uRefl,uSnowL;
 vec4 traceLand(vec3 p,vec3 r,float rough){
  float g=p.y-uGround;if(r.y>.12&&g>900.)return vec4(0.);float t=max(8.,r.y<0.?(p.y-uGround-3600.)/-r.y:8.),pt=0.;float st=g>900.?1.17:1.3;t=max(t,g*.12);
  for(int i=0;i<34;i++){vec3 w=p+r*t;if(w.y>uGround+4800.&&r.y>0.)return vec4(0.);if(t>9e4)break;float h=hAt(w.xz);
   if(h>w.y||w.y<0.){float a=pt,b=t;for(int k=0;k<5;k++){float m=(a+b)*.5;vec3 q=p+r*m;if(hAt(q.xz)>q.y||q.y<0.)b=m;else a=m;}
    w=p+r*b;h=hAt(w.xz);float e=b*.02+40.;vec3 n=normalize(vec3(hAt(w.xz-vec2(e,0.))-hAt(w.xz+vec2(e,0.)),2.*e,hAt(w.xz-vec2(0.,e))-hAt(w.xz+vec2(0.,e))));float s=1.-n.y;
-   vec4 sp=textureLod(tSp,vec3(w.xz/LE[1]+.5,1.),0.);vec3 al;if(uBiome<.5)al=mix(mix(vec3(.1,.12,.04),vec3(.24,.21,.18),smoothstep(.22,.45,s)),vec3(.75,.8,.88),smoothstep(1850.,2500.,h)*smoothstep(.6,.35,s));else if(uBiome<1.5)al=mix(vec3(.07,.11,.03),vec3(.22,.2,.16),smoothstep(.4,.6,s));else al=mix(vec3(.5,.28,.16),vec3(.42,.18,.09),smoothstep(.1,.3,s));
+   vec4 sp=textureLod(tSp,vec3(w.xz/LE[1]+.5,1.),0.);vec3 al;if(uBiome<.5)al=mix(mix(vec3(.1,.12,.04),vec3(.24,.21,.18),smoothstep(.22,.45,s)),vec3(.75,.8,.88),smoothstep(1850.,2500.,h+uSnowL)*smoothstep(.6,.35,s));else if(uBiome<1.5)al=mix(vec3(.07,.11,.03),vec3(.22,.2,.16),smoothstep(.4,.6,s));else if(uBiome>2.5)al=mix(vec3(.64,.45,.25),vec3(.42,.26,.16),smoothstep(.3,.5,s));else al=mix(vec3(.5,.28,.16),vec3(.42,.18,.09),smoothstep(.1,.3,s));
    al=mix(al,vec3(.04,.06,.022),sp.r*.7);if(sp.g>.3){vec2 id=floor(w.xz/vec2(150.,90.));al=mix(al,mix(vec3(.2,.18,.08),vec3(.11,.14,.045),hash12(id)),.6*exp(-b/9000.));}al=mix(al,vec3(.8,.84,.9),uSnow*smoothstep(.5,.2,s)*.9);
    vec3 c=al*(keyCol(h)*max(dot(n,uKeyDir),0.)*terSh(w.xz)*mix(cloudSh(w),.15,uOver*.6)/PI+ambUp()*(.5+.5*n.y));
    if(h<0.){vec3 wr=vec3(r.x,abs(r.y),r.z);c=vec3(.01,.045,.06)*(keyCol(0.)*max(uKeyDir.y,0.)/PI+ambUp())+ambHz()*(.04+.6*pow(1.-wr.y,5.));}

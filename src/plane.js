@@ -3,8 +3,10 @@ import * as THREE from 'three';
 import { mat, merge, M4, BUMP } from './mat.js';
 
 const ST = [[7.2, .17, .17, .36, 2], [7.05, .34, .36, .36, 2.1], [6.6, .5, .53, .38, 2.3], [5.8, .6, .64, .44, 2.6], [5.1, .69, .73, .5, 2.8], [4.55, .78, .84, .62, 3], [4.1, .84, .95, .74, 3.2], [3.5, .87, 1.02, .82, 3.5], [2.6, .88, 1.03, .84, 3.8], [1.6, .88, 1.03, .84, 3.8], [.7, .88, 1.03, .84, 3.8], [0, .88, 1.03, .84, 3.8], [-.7, .88, 1.03, .84, 3.8], [-1.6, .87, 1.02, .85, 3.6], [-2.5, .82, .95, .89, 3.2], [-3.6, .69, .8, .98, 2.8], [-4.8, .5, .6, 1.12, 2.5], [-6, .31, .41, 1.27, 2.2], [-7, .16, .26, 1.39, 2], [-7.5, .05, .14, 1.45, 2]];
-function loft(k, z0 = -99, z1 = 99) {
-  const s = ST.filter((a) => a[0] >= z0 && a[0] <= z1), R = 56, P = [], I = [];
+// helicopter cabin and tail boom, in the same frame, so the door and the seats stay where they are
+const SH = [[4.05, .1, .1, .62, 2], [3.95, .3, .27, .64, 2], [3.6, .56, .5, .7, 2.1], [3, .76, .72, .78, 2.3], [2.2, .87, .92, .84, 2.6], [1.4, .89, 1, .85, 3], [.7, .89, 1.02, .85, 3.4], [0, .89, 1.02, .85, 3.4], [-.7, .89, 1.02, .85, 3.4], [-1.3, .86, .98, .88, 3], [-2, .68, .76, 1.08, 2.6], [-2.7, .4, .46, 1.3, 2.2], [-3.4, .24, .28, 1.42, 2], [-5, .19, .22, 1.5, 2], [-7, .14, .17, 1.58, 2], [-7.3, .04, .06, 1.6, 2]];
+function loft(k, z0 = -99, z1 = 99, T = ST) {
+  const s = T.filter((a) => a[0] >= z0 && a[0] <= z1), R = 56, P = [], I = [];
   const fine = []; for (let i = 0; i < s.length - 1; i++) for (let j = 0; j < 3; j++) { const t = j / 3; fine.push(s[i].map((v, q) => v + (s[i + 1][q] - v) * t)); } fine.push(s.at(-1));
   for (const [z, w, h, y, n] of fine) for (let i = 0; i <= R; i++) { const a = i / R * Math.PI * 2, c = Math.cos(a), d = Math.sin(a); P.push(Math.sign(c) * Math.abs(c) ** (2 / n) * w * k, y + Math.sign(d) * Math.abs(d) ** (2 / n) * h * k, z); }
   for (let j = 0; j < fine.length - 1; j++) for (let i = 0; i < R; i++) { const a = j * (R + 1) + i, b = a + R + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
@@ -73,5 +75,29 @@ export class Plane {
     this.meshes.forEach((m) => m.layers.enable(1)); b.traverse((m) => { m.frustumCulled = false; }); glass.renderOrder = 5; this.disc.renderOrder = 6;
     this.doorPos = new THREE.Vector3(.72, 0, 0).multiplyScalar(1.12);
   }
-  update(dt, t, night) { this.prop.rotation.z += dt * 23; this.cabin.intensity = night * 1.6; }
+  // 'plane' | 'heli' | 'cliff': what the jump starts from. All three share the door frame, so nothing else has to know.
+  setKind(k) { if (k !== 'plane' && !this[k]) this[k === 'heli' ? 'makeHeli' : 'makeDeck'](); this.kind = k; this.body.visible = k === 'plane'; if (this.heli) this.heli.visible = k === 'heli'; if (this.cliff) this.cliff.visible = k === 'cliff'; }
+  parts(L, extra) { const o = new THREE.Mesh(merge(L), mat({ vertexColors: true, roughness: .45, metalness: .2, clearcoat: .4, clearcoatRoughness: .2, ...extra }, { id: 2 })); return o; }
+  makeHeli() {
+    const g = this.heli = new THREE.Group(), [hull, inner] = this.meshes, C = (r, gg, b) => new THREE.Color().setRGB(r, gg, b), dk = C(.035, .037, .04), al = C(.42, .43, .44), wt = C(.7, .71, .71), rd = C(.5, .03, .02), L = []; g.scale.setScalar(1.12); this.group.add(g);
+    const nose = mat({ color: 0x0a1014, roughness: .03, metalness: .1, clearcoat: 1, clearcoatRoughness: .01, envMapIntensity: 1.5 }, { id: 2, color: 'if(vOb.z<2.05||vOb.y<.52+.1*(vOb.z-2.))discard;if(abs(vOb.x)<.022||abs(vOb.z-2.1)<.05)diffuseColor.rgb=vec3(.4);' });
+    const add = (o, z = 0) => { o.frustumCulled = false; o.layers.enable(1); if (z) o.renderOrder = z; g.add(o); return o; }; add(new THREE.Mesh(loft(1, -99, 99, SH), hull.material)); add(new THREE.Mesh(loft(1.006, 1.4, 99, SH), nose)); add(new THREE.Mesh(loft(.955, -1.4, 2.2, SH), inner.material));
+    const bar = (a, bb, r, col) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...bb), d = B.clone().sub(A), l = d.length(); L.push({ g: new THREE.CylinderGeometry(r, r, l, 10), m: new THREE.Matrix4().compose(A.add(B).multiplyScalar(.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1)), c: col }); };
+    L.push({ g: new THREE.BoxGeometry(1.62, .04, 3.4), m: M4(0, -.02, .4), c: C(.1, .1, .11) }, { g: new THREE.BoxGeometry(1.5, 1.7, .05), m: M4(0, .84, 2.02), c: C(.14, .15, .16) }, { g: new THREE.BoxGeometry(1.4, 1.6, .05), m: M4(0, .84, -1.3), c: C(.3, .31, .3) }, { g: new THREE.BoxGeometry(.34, .3, 1.9), m: M4(-.58, .16, .5), c: C(.05, .06, .075) });
+    L.push({ g: new THREE.CapsuleGeometry(.42, 1.7, 6, 18), m: M4(0, 1.95, -.2, Math.PI / 2, 0, 0, 1.1, 1, .8), c: wt }, { g: new THREE.CylinderGeometry(.075, .1, .7, 12), m: M4(0, 2.5, .1), c: al }, { g: new THREE.CylinderGeometry(.24, .2, .12, 16), m: M4(0, 2.84, .1), c: dk });
+    for (const s of [1, -1]) { bar([s * 1.12, -.72, -1.7], [s * 1.12, -.72, 2.5], .045, dk); bar([s * 1.12, -.72, 2.5], [s * 1.12, -.52, 2.95], .045, dk); bar([s * .5, -.02, 1.6], [s * 1.12, -.72, 1.6], .035, al); bar([s * .5, -.02, -.7], [s * 1.12, -.72, -.7], .035, al); bar([s * .32, 2.05, -1], [s * .36, 2.1, -1.75], .13, dk); }
+    L.push({ g: wing(1.5, .75, .4, .12, .5), m: M4(0, 1.55, -6.6, 0, 0, Math.PI / 2), c: rd }, { g: wing(.6, .6, .4, .12, .25), m: M4(0, 1.55, -6.75, 0, 0, -Math.PI / 2 + .2), c: rd }, { g: wing(.95, .5, .35, .11, .05), m: M4(0, 1.52, -5.3), c: wt }, { g: mir(wing(.95, .5, .35, .11, .05)), m: M4(0, 1.52, -5.3), c: wt }, { g: new THREE.BoxGeometry(.34, .04, 1.1), m: M4(1.06, -.2, 0), c: al }); add(this.parts(L));
+    const rot = this.rotor = new THREE.Group(); rot.position.set(0, 2.88, .1); const B = []; for (let i = 0; i < 3; i++) B.push({ g: wing(5.2, .3, .24, .1, 0, 8), m: M4(0, 0, 0, 0, i * Math.PI * 2 / 3, 0).multiply(M4(.25, 0, .1)), c: dk }); rot.add(this.parts(B)); g.add(rot);
+    const disc = (r, n) => { const o = new THREE.Mesh(new THREE.CircleGeometry(r, 64), mat({ transparent: true, side: THREE.DoubleSide, roughness: .5 }, { id: 2, color: `float r=length(vOb.xy)/${r.toFixed(2)},a=atan(vOb.y,vOb.x)*3.+uTime*${n}.;diffuseColor=vec4(vec3(.05),(.07+.16*pow(.5+.5*sin(a),9.))*smoothstep(1.,.985,r)*smoothstep(.05,.2,r));if(r>.95&&r<.985)diffuseColor.rgb=vec3(.7,.6,.1);` })); o.castShadow = false; o.frustumCulled = false; o.renderOrder = 6; return o; };
+    const d = disc(5.45, 27); d.rotation.x = -Math.PI / 2; d.position.set(0, 2.93, .1); g.add(d); const tr = this.tailR = new THREE.Group(); tr.position.set(.24, 1.95, -6.95); tr.rotation.y = Math.PI / 2; const td = disc(.85, 43); tr.add(td); g.add(tr); g.traverse((m) => { m.frustumCulled = false; });
+  }
+  // steel exit platform bolted to the cliff edge; +x points into the valley
+  makeDeck() {
+    const g = this.cliff = new THREE.Group(), C = (r, gg, b) => new THREE.Color().setRGB(r, gg, b), st = C(.24, .25, .26), ye = C(.7, .5, .03), L = []; this.group.add(g); g.scale.setScalar(1.12);
+    L.push({ g: new THREE.BoxGeometry(4.2, .05, 4.6), m: M4(-1.3, -.04, 0), c: C(.17, .18, .185) }); for (let i = 0; i < 21; i++) L.push({ g: new THREE.BoxGeometry(.035, .022, 4.5), m: M4(-3.3 + i * .2, 0, 0), c: st }); L.push({ g: new THREE.BoxGeometry(.13, .024, 4.6), m: M4(.72, .002, 0), c: ye });
+    for (const z of [-2.2, -.75, .75, 2.2]) { L.push({ g: new THREE.BoxGeometry(4.2, .14, .07), m: M4(-1.3, -.13, z), c: st }, { g: new THREE.BoxGeometry(3.2, .08, .08), m: M4(-.75, -.95, z, 0, 0, .52), c: st }, { g: new THREE.BoxGeometry(.12, 4.5, .12), m: M4(-2.9, -2.3, z), c: st }, { g: new THREE.BoxGeometry(.12, 3, .12), m: M4(-1.9, -1.6, z), c: st }); }
+    for (const z of [-2.25, 2.25]) { for (const x of [-3.3, -2.1, -.9]) L.push({ g: new THREE.CylinderGeometry(.022, .022, 1.1, 8), m: M4(x, .55, z), c: ye }); for (const y of [.6, 1.1]) L.push({ g: new THREE.CylinderGeometry(.02, .02, 2.4, 8), m: M4(-2.1, y, z, 0, 0, Math.PI / 2), c: ye }); }
+    const o = this.parts(L, { clearcoat: 0, roughness: .6, metalness: .35 }); o.frustumCulled = false; o.layers.enable(1); g.add(o);
+  }
+  update(dt, t, night) { if (this.kind === 'heli') { this.rotor.rotation.y += dt * 11; } this.prop.rotation.z += dt * 23; this.cabin.intensity = night * 1.6; }
 }

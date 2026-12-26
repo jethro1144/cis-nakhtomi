@@ -86,6 +86,8 @@ kbd{display:inline-block;min-width:26px;text-align:center;background:rgba(12,18,
 #touch{display:none;pointer-events:auto}
 @media(pointer:coarse){#touch{display:block}#help{display:none}#touch button{position:absolute;width:62px;height:62px;background:rgba(12,18,20,.6);font-size:22px;font-weight:700}#dial{width:120px;height:120px;bottom:210px;left:12px}#altb{left:14px;bottom:340px}.big{font-size:36px}#tog,#st{display:none!important}#nav{white-space:nowrap}#nav>div{font-size:16px}}
 .tag{position:absolute;left:0;top:0;font-size:14px;font-weight:700;white-space:nowrap;padding:3px 9px;background:rgba(12,18,20,.62);border-radius:3px;text-shadow:none}.tag.off{background:var(--hot);color:#10181a}.tag.hoop,.tag.gold{border-bottom:3px solid var(--hot)}.tag.gold{border-color:var(--ok)}.tag.hoop.off,.tag.gold.off{background:var(--ink);color:#10181a}
+#recPl{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}
+#ptsP{font-style:normal;font-size:16px;font-weight:700;display:block}#ptsP.hot{color:#ffc93c}
 #pts{position:absolute;right:20px;top:172px;text-align:right}#pts>span{font-size:13px;display:block}#pts>b{font-size:34px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ok)}#toasts{display:grid;gap:3px;justify-items:end;margin-top:6px}#toasts div{font-size:15px;font-weight:600;animation:tin .25s}#toasts b{color:var(--ok);margin-left:8px}@keyframes tin{from{opacity:0;transform:translateX(14px)}}
 .recs{list-style:none;margin:6px 0;padding:0}.recs li{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.recs i{font-style:normal;width:24px;color:var(--dim);font-weight:700;text-align:right;font-variant-numeric:tabular-nums;flex:none}.recs div{flex:1;display:grid}.recs small{color:var(--dim);font-size:13px}.recs b{font-variant-numeric:tabular-nums;font-size:18px;white-space:nowrap}.recs .me b,.recs .me strong,#pair .me{color:var(--ok)}#recPl{margin-top:2px}
 .how{margin:0}.how div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line);font-size:14.5px}.how dd{margin:0;font-weight:700;white-space:nowrap}#res h3{font-size:16px;margin:0 0 2px}#res .pri,#res .sec{flex:none}
@@ -120,8 +122,10 @@ kbd{display:inline-block;min-width:26px;text-align:center;background:rgba(12,18,
  <div class="scr">
   <div class="pane" data-p="jump">
    <h2>ერთად თამაში, 5 მოთამაშემდე</h2><div id="coopBox"><div class="row"><input id="coopName" type="text" maxlength="16" placeholder="შენი სახელი" aria-label="შენი სახელი" autocomplete="off"><button id="coopGo"></button></div><div class="row" id="coopLk" hidden><input id="coopLn" readonly aria-label="მოსაწვევი ბმული"><button id="coopCp">კოპირება</button></div><p class="note" id="coopTx" role="status"></p></div>
+   <h2>რეჟიმი</h2><div id="gmode" class="seg"><button data-v="0">პარაშუტი</button><button data-v="1">Skydiving, ვინგსუტი</button></div><p class="note" id="gmodeN"></p>
    <h2>ადგილი</h2><div id="places"></div>
-   <h2><label for="alt">სიმაღლე</label><output id="altV"></output></h2><input id="alt" type="range" min="1000" max="9000" step="100"><p class="note" id="altN"></p>
+   <div id="startBox"><h2>საიდან ხტები</h2><div id="start" class="seg"><button data-v="cliff">კლდიდან</button><button data-v="heli">ვერტმფრენიდან</button></div></div>
+   <div id="altBox"><h2><label for="alt">სიმაღლე</label><output id="altV"></output></h2><input id="alt" type="range" min="1000" max="9000" step="100"><p class="note" id="altN"></p></div>
    <h2>ამინდი</h2><div id="weather"></div>
    <h2><label for="time">დრო</label><output id="timeV"></output></h2><input id="time" type="range" min="0" max="23.95" step=".05"><div id="times" class="seg"></div>
    <h2><label for="wind">ქარი მიწასთან</label><output id="windV"></output></h2><input id="wind" type="range" min="0" max="14" step=".5">
@@ -137,10 +141,10 @@ kbd{display:inline-block;min-width:26px;text-align:center;background:rgba(12,18,
    <h2>გუმბათის ფერი 3</h2><div class="sw" data-k="c3" data-n="გუმბათი 3"></div>
   </div>
   <div class="pane" data-p="rec" hidden>
-   <h2>რეკორდების დაფა</h2><div id="recBy" class="seg"><button data-v="score">ქულები</button><button data-v="time">სისწრაფე</button><button data-v="acc">სიზუსტე</button></div><div id="recPl" class="seg"></div>
+   <h2>რეკორდების დაფა</h2><div id="recMd" class="seg"><button data-v="0">პარაშუტი</button><button data-v="1">Skydiving</button></div><div id="recBy" class="seg"><button data-v="score">ქულები</button><button data-v="time">სისწრაფე</button><button data-v="acc">სიზუსტე</button></div><div id="recPl" class="seg"></div>
    <p class="note" id="recWhy"></p><ol id="recs" class="recs"></ol><p id="recNo">ჯერ არცერთი ხტომა არ არის ჩაწერილი. გადახტი და შენი შედეგი აქ გამოჩნდება.</p>
    <p class="note">შედეგები ამ ბრაუზერში ინახება. ვისთან ერთადაც ითამაშებ, იმასთან საუკეთესო შედეგები თავისით გაიცვლება.</p>
-   <h2>როგორ გროვდება ქულები</h2><dl class="how"><div><dt>სიზუსტე</dt><dd>1500-მდე</dd></div><div><dt>რბილი დაფრენა</dt><dd>1000-მდე</dd></div><div><dt>სწრაფი დაშვება სამიზნემდე</dt><dd>1000-მდე</dd></div><div><dt>რგოლი, სერიაში მეტი</dt><dd>100–250</dd></div><div><dt>ოქროს რგოლი</dt><dd>250–400</dd></div><div><dt>ხელჩაკიდებული ფრენა</dt><dd>900-მდე</dd></div><div><dt>ყვინთვა 245 და 290 კმ/სთ-ზე</dt><dd>150 და 350</dd></div><div><dt>გახსნა 740–950 მეტრზე</dt><dd>250</dd></div><div><dt>ილეთები, გამეორებისას ნაკლები</dt><dd>900-მდე</dd></div></dl>
+   <h2>როგორ გროვდება ქულები</h2><dl class="how" id="howW"><div><dt>რელიეფთან ახლოს ფრენა, 60 მეტრზე ახლოს</dt><dd>3000-მდე</dd></div><div><dt>რგოლი, სერიაში მეტი</dt><dd>100–250</dd></div><div><dt>ოქროს რგოლი</dt><dd>250–400</dd></div><div><dt>მეგობართან 30 მეტრზე ახლოს ფრენა</dt><dd>900-მდე</dd></div><div><dt>სიზუსტე</dt><dd>1500-მდე</dd></div><div><dt>რბილი დაფრენა</dt><dd>1000-მდე</dd></div><div><dt>სწრაფი ჩაფრენა სამიზნემდე</dt><dd>1000-მდე</dd></div><div><dt>245 და 290 კმ/სთ</dt><dd>150 და 350</dd></div><div><dt>გახსნა სამიზნიდან 130–280 მეტრ სიმაღლეზე</dt><dd>250</dd></div><div><dt>კასრი</dt><dd>700-მდე</dd></div></dl><dl class="how" id="howP"><div><dt>სიზუსტე</dt><dd>1500-მდე</dd></div><div><dt>რბილი დაფრენა</dt><dd>1000-მდე</dd></div><div><dt>სწრაფი დაშვება სამიზნემდე</dt><dd>1000-მდე</dd></div><div><dt>რგოლი, სერიაში მეტი</dt><dd>100–250</dd></div><div><dt>ოქროს რგოლი</dt><dd>250–400</dd></div><div><dt>ხელჩაკიდებული ფრენა</dt><dd>900-მდე</dd></div><div><dt>ყვინთვა 245 და 290 კმ/სთ-ზე</dt><dd>150 და 350</dd></div><div><dt>გახსნა 740–950 მეტრზე</dt><dd>250</dd></div><div><dt>ილეთები, გამეორებისას ნაკლები</dt><dd>900-მდე</dd></div></dl>
   </div>
   <div class="pane" data-p="gfx" hidden>
    <div id="gfx"></div>
@@ -149,7 +153,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;background:rgba(12,18,
    <h2><label for="fov">ხედვის კუთხე</label><output id="fovV"></output></h2><input id="fov" type="range" min="-10" max="25" step="1">
    <h2>მართვა</h2>
    <div id="keys">
-    <p class="note"><kbd>Space</kbd>გადახტომა, შემდეგ პარაშუტის გახსნა</p><p class="note"><kbd>W A S D</kbd>ვარდნისას სრიალი, მობრუნება, შენელება</p><p class="note"><kbd>Shift</kbd>თავით ქვემოთ ყვინთვა, 300 კმ/სთ-მდე</p><p class="note"><kbd>G</kbd>დაიჭირე: მიფრინავ მეგობართან და ხელს ჩაჰკიდებ; დააჭირე: გაუშვებ</p><p class="note"><kbd>Q E R F</kbd>კასრი და სალტო</p><p class="note"><kbd>A D S W</kbd>გუმბათით: მართვა, მუხრუჭი, დაჩქარება</p><p class="note"><kbd>F</kbd>გუმბათის ქვეშ დროის აჩქარება</p><p class="note"><kbd>1–8</kbd>ამინდის შეცვლა ჰაერში</p><p class="note"><kbd>N</kbd>დღე და ღამე</p><p class="note"><kbd>V</kbd>კამერა; თაგვით მიმოხედვა, გორგოლაჭით მასშტაბი</p><p class="note"><kbd>T</kbd>შენელებული კადრი</p><p class="note"><kbd>H</kbd>ეკრანის გასუფთავება</p><p class="note"><kbd>P</kbd>პაუზა</p><p class="note"><kbd>Esc</kbd>მენიუ</p>
+    <p class="note"><kbd>Space</kbd>გადახტომა, შემდეგ პარაშუტის გახსნა</p><p class="note"><kbd>W A S D</kbd>ვარდნისას სრიალი, მობრუნება, შენელება</p><p class="note"><kbd>Shift</kbd>თავით ქვემოთ ყვინთვა, 300 კმ/სთ-მდე</p><p class="note"><kbd>G</kbd>დაიჭირე: მიფრინავ მეგობართან და ხელს ჩაჰკიდებ; დააჭირე: გაუშვებ</p><p class="note"><kbd>Q E R F</kbd>კასრი და სალტო</p><p class="note"><kbd>W A S D</kbd>ვინგსუტით: ცხვირი ქვემოთ, დახრა, ცხვირი ზემოთ</p><p class="note"><kbd>Q E</kbd>ვინგსუტით: კასრი</p><p class="note"><kbd>A D S W</kbd>გუმბათით: მართვა, მუხრუჭი, დაჩქარება</p><p class="note"><kbd>F</kbd>გუმბათის ქვეშ დროის აჩქარება</p><p class="note"><kbd>1–8</kbd>ამინდის შეცვლა ჰაერში</p><p class="note"><kbd>N</kbd>დღე და ღამე</p><p class="note"><kbd>V</kbd>კამერა; თაგვით მიმოხედვა, გორგოლაჭით მასშტაბი</p><p class="note"><kbd>T</kbd>შენელებული კადრი</p><p class="note"><kbd>H</kbd>ეკრანის გასუფთავება</p><p class="note"><kbd>P</kbd>პაუზა</p><p class="note"><kbd>Esc</kbd>მენიუ</p>
    </div>
   </div>
  </div>
@@ -159,7 +163,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;background:rgba(12,18,
  <div id="help"></div>
  <div id="nav"><div><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/><g id="arrow"><path d="M50 12L70 72L50 60L30 72Z"/></g></svg><div><span>სამიზნე</span><b id="hD"></b></div></div><div class="w"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/><g id="wArrow"><path d="M50 12L70 72L50 60L30 72Z"/></g></svg><div><span>ქარი, მ/წმ</span><b id="hW"></b></div></div></div>
  <div id="tagsBox"></div>
- <div id="pts" hidden><span>ქულები ჰაერში</span><b id="ptsV"></b><div id="toasts"></div></div>
+ <div id="pts" hidden><span>ქულები ჰაერში</span><b id="ptsV"></b><i id="ptsP" hidden></i><div id="toasts"></div></div>
  <div id="msg" role="status" hidden></div>
  <svg id="dial" viewBox="0 0 100 100"><circle class="f" cx="50" cy="50" r="49"/><path id="zr" stroke="#ff4326" stroke-width="5" stroke-linecap="butt"/><path id="zy" stroke="#ffc93c" stroke-width="5" stroke-linecap="butt"/><g id="ticks"></g><g id="needle"><path class="n" d="M48.4 56L49.4 13L50.6 13L51.6 56Z"/></g><circle cx="50" cy="50" r="3.4" fill="#ff5a33" stroke="none"/></svg>
  <div id="altb"><div id="phase"></div><div class="big"><span id="hAlt"></span><small>მ</small></div></div>

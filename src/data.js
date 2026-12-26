@@ -8,7 +8,24 @@ export const WEATHER = {
   snow:   { n: 'თოვლი', cov: .84, base: 900, top: 2600, dens: .8, er: .3, anv: .5, mie: 3, fog: .0003, fh: 500, rain: 0, snow: .85, gs: 1, wet: 0, storm: 0, wind: 3.5, turb: .3, over: .8 },
   windy:  { n: 'ქარიანი', cov: .5, base: 1700, top: 2900, dens: .9, er: .5, anv: 0, mie: .5, fog: 0, fh: 100, rain: 0, snow: 0, gs: 0, wet: 0, storm: 0, wind: 9.5, turb: .9, over: .06 },
 };
-export const PLACES = [{ n: 'კავკასიონი', d: 'თოვლიანი მწვერვალები, ტბა და სვანური კოშკები' }, { n: 'კუნძულები', d: 'ლაგუნები, რიფები და ვულკანი ოკეანეში' }, { n: 'კანიონი', d: 'წითელი კლდეები და მდინარის ხეობა' }];
+// st: ground style (0 temperate, 1 tropical, 2 red rock, 3 sand), sn: how much lower the snow line sits (m), top: highest ground.
+// w: wingsuit map. The valley follows x = a·sin(z/la+pa) + b·sin(z/lb+pb) from the exit (z = -5300) down to the target at the origin.
+export const PLACES = [
+  { n: 'კავკასიონი', d: 'თოვლიანი მწვერვალები, ტბა და სვანური კოშკები', st: 0, sn: 0, top: 4600 },
+  { n: 'კუნძულები', d: 'ლაგუნები, რიფები და ვულკანი ოკეანეში', st: 1, sn: 0, top: 1700 },
+  { n: 'კანიონი', d: 'წითელი კლდეები და მდინარის ხეობა', st: 2, sn: 0, top: 3400 },
+  { n: 'უდაბნო', d: 'ქვიშის დიუნები, კლდის კუნძულები და ოაზისი', st: 3, sn: 0, top: 1300 },
+  { n: 'არქტიკა', d: 'ყინულოვანი ზღვა, აისბერგები და თეთრი მთები', st: 0, sn: 2600, top: 2900 },
+  { n: 'ვულკანი', d: 'მარტოსული კონუსი კრატერით, ტბები და ტყე', st: 0, sn: -350, top: 4300 },
+  { n: 'ალპური ხეობა', d: 'მაღალი კლდეები, თოვლი და მწვანე მდელო ბოლოში', st: 0, sn: -350, top: 5000, w: { a: 210, la: 560, pa: .4, b: 190, lb: 980, pb: 1.9, hw: 185, steep: 260, slope: .3, lip: 190, lz: 640, H: 720, pil: 0, step: 0, sea: 0, mt: 900 } },
+  { n: 'ქვის სვეტები', d: 'ნისლიანი ტროპიკული ტყე და ასობით კლდის სვეტი', st: 1, sn: 0, top: 3600, w: { a: 170, la: 480, pa: 2.2, b: 230, lb: 1100, pb: .2, hw: 330, steep: 150, slope: .3, lip: 170, lz: 330, H: 560, pil: 1, step: 0, sea: 0, mt: 420 } },
+  { n: 'წითელი ხეობა', d: 'ყველაზე ვიწრო გასასვლელი, რთული რუკა', st: 2, sn: 0, top: 3900, w: { a: 200, la: 430, pa: 1.1, b: 160, lb: 830, pb: 3.4, hw: 105, steep: 190, slope: .3, lip: 190, lz: 820, H: 470, pil: 0, step: 1, sea: 0, mt: 260 } },
+  { n: 'ფიორდი', d: 'კლდიდან პირდაპირ ზღვის პირას', st: 0, sn: 600, top: 4000, w: { a: 180, la: 640, pa: 3.1, b: 240, lb: 1250, pb: .9, hw: 250, steep: 230, slope: .3, lip: 200, lz: 11, H: 640, pil: 0, step: 0, sea: 1, mt: 800 } },
+];
+export const EXIT_S = 5300; // where the exit cliff stands along the valley
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const midX = (w, z) => ss(-250, -1300, z) * (w.a * Math.sin(z / w.la + w.pa) + w.b * Math.sin(z / w.lb + w.pb)); // same curve as cx() in terrain.js
+export const isWing = (i) => !!PLACES[i]?.w;
 export const TIMES = [['გარიჟრაჟი', 5.55], ['დღე', 14.2], ['მზის ჩასვლა', 18.35], ['ღამე', 23.6]];
 export const SW = ['#d3261c', '#f06a1a', '#f3c11c', '#7fb52a', '#0f8a4b', '#0fa3a3', '#1f6fe0', '#16254f', '#6c35b8', '#e0418f', '#f2f1ec', '#8b9094', '#15181b'];
 export const PATS = ['ზოლები', 'ტალღა', 'ჭადრაკი', 'ხუთჯვრიანი'];

@@ -4,6 +4,7 @@ import { COMMON, LIGHT } from './glsl.js';
 import { S, pick } from './shared.js';
 import { rng, clamp } from './lib.js';
 import { MASS, density } from './physics.js';
+import { isWing, midX, EXIT_S } from './data.js';
 
 const V = THREE.Vector3;
 export class Course {
@@ -30,6 +31,12 @@ export class Course {
     }
     wind.turb = turb;
   }
+  // hoops down the valley of a wingsuit map: a line a glide of 2.7 along the valley can hold, as near the ground and the walls as is safe
+  wing(w, surf, y0, seed) {
+    this.clear(); const r = rng(seed + 5), P = []; let y = y0 - 530, ps = EXIT_S - 640, k = clamp((y - surf(midX(w, -820), -820) - 58) / (ps - 820), .32, .42), wob = r() * 6.28; const clear = (x, z, R) => { let h = -1e9; for (let i = 0; i < 13; i++) { const a = i * .5236, q = i ? R : 0; h = Math.max(h, surf(x + Math.cos(a) * q, z + Math.sin(a) * q)); } return h; };
+    for (let s = ps; s > 760; s -= 290) { wob += 1.1 + r(); y -= (ps - s) * k; ps = s; let off = Math.sin(wob) * (w.pil ? 20 : w.hw > 150 ? 42 : 16), x = midX(w, -s) + off, g = clear(x, -s, 24); if (g > y - 34) { x -= off; g = clear(x, -s, 24); } y = Math.max(y, g + 36); P.push(new V(x, y, -s)); }
+    P.forEach((p, i) => { const b = P[Math.min(i + 1, P.length - 1)], a = P[Math.max(0, i - 1)], gold = i % 4 === 3; this.add(p, b.clone().sub(a).normalize(), gold ? 9 : 13, gold ? 'gold' : 'ff'); this.list.at(-1).low = 80; });
+  }
   // hoops along a flyable approach from the opening point to the target
   canopy(wind, p0, heading, surf, seed) {
     this.clear(); const r = rng(seed + 77), p = p0.clone(), dt = .25, turb = wind.turb; wind.turb = 0; let h = heading, t = 0, last = -4, sgn = r() < .5 ? 1 : -1; const hx = 10.4, sink = 4.6;
@@ -43,7 +50,7 @@ export class Course {
   // returns 'hit'/'miss' events for the next hoop
   update(dt, t, pos, cam) {
     const out = []; this.list.forEach((o, i) => {
-      if (o.st === 0) { const d = pos.clone().sub(o.pos), k = d.dot(o.n), rad = Math.sqrt(Math.max(0, d.lengthSq() - k * k)); if (o.side !== null && o.side < 0 && k >= 0) { if (rad < o.R + .8) { o.st = 1; out.push({ hit: o, i }); } else { o.st = 2; out.push({ miss: o, i }); } } else if (k > 30 || pos.y < o.pos.y - 45) { o.st = 2; out.push({ miss: o, i }); } o.side = k; }
+      if (o.st === 0) { const d = pos.clone().sub(o.pos), k = d.dot(o.n), rad = Math.sqrt(Math.max(0, d.lengthSq() - k * k)); if (o.side !== null && o.side < 0 && k >= 0) { if (rad < o.R + .8) { o.st = 1; out.push({ hit: o, i }); } else { o.st = 2; out.push({ miss: o, i }); } } else if (k > 30 || pos.y < o.pos.y - (o.low || 45)) { o.st = 2; out.push({ miss: o, i }); } o.side = k; }
       if (o.st) o.t += dt; const nx = this.next() === o; o.g.u.uNext.value = nx ? 1 : 0; if (o.st === 1) { o.g.u.uHit.value = 1; o.g.scale.setScalar(o.R * (1 + o.t * .8)); } if (o.t > .55 && o.g.visible) o.g.visible = false;
       const sc = o.pos.distanceTo(cam) < 330 ? this.near : this.far; if (o.g.parent !== sc) sc.add(o.g);
     }); return out;
@@ -55,16 +62,21 @@ export class Course {
 export const TRICK = [120, 80, 50, 25, 10];
 export class Score {
   constructor() { this.reset(); }
-  reset() { Object.assign(this, { p: { gates: 0, tricks: 0, team: 0, speed: 0, open: 0 }, streak: 0, gates: 0, golds: 0, kinds: {}, teamT: 0, combo: false, v: 0 }); }
+  reset() { Object.assign(this, { p: { gates: 0, tricks: 0, team: 0, speed: 0, open: 0, prox: 0 }, streak: 0, gates: 0, golds: 0, kinds: {}, teamT: 0, combo: false, v: 0 }); }
   get air() { return Object.values(this.p).reduce((a, b) => a + b, 0); }
   gate(o) { const x = (o.kind === 'gold' ? 250 : 100) + Math.min(this.streak, 6) * 25; this.streak++; this.gates++; if (o.kind === 'gold') this.golds++; this.p.gates += x; return x; }
   trick(k) { const n = this.kinds[k] = (this.kinds[k] || 0) + 1; let x = TRICK[Math.min(n, TRICK.length) - 1]; const cap = 700 - this.p.tricks; x = Math.max(0, Math.min(x, cap)); this.p.tricks += x; let combo = 0; if (!this.combo && Object.keys(this.kinds).length === 4) { this.combo = true; combo = 200; this.p.tricks += combo; } return [x, combo]; }
   team(dt, n) { this.teamT += dt; const b = this.p.team; this.p.team = Math.min(900, b + dt * 14 * (n - 1)); return Math.floor(this.p.team / 100) > Math.floor(b / 100); }
   dive(v) { const l = v > 80 ? 2 : v > 68 ? 1 : 0; if (l <= this.v) return 0; const x = (l === 2 ? 350 : 150) - this.p.speed; this.v = l; this.p.speed += x; return x; }
+  // flying close to rock or ground: the nearer and the faster, the more
+  near(dt, d, v) { this.rate = d < 60 && v > 25 ? (8 + 52 * (1 - d / 60) ** 1.4) * clamp(v / 50, .4, 1.5) : 0; const b = this.p.prox; this.p.prox = Math.min(3000, b + this.rate * dt); return Math.floor(this.p.prox / 250) > Math.floor(b / 250); }
+  fast(v) { const l = v > 80 ? 2 : v > 68 ? 1 : 0; return l > this.v ? this.dive(v) : 0; }
+  openedWing(h) { const x = h > 420 ? 0 : h > 280 ? 100 : h >= 130 ? 250 : 0; this.p.open = x; return x; }
   opened(agl) { const x = agl > 1150 ? 0 : agl > 950 ? 100 : agl >= 740 ? 250 : 0; this.p.open = x; return x; }
 }
 
 // ---- records: kept in this browser and exchanged with everybody you jump with ----
+export const who = (n) => n.normalize('NFKC').toLocaleLowerCase('ka').replace(/\s+/g, ' ').trim(); // two spellings of one name are one player
 const KEY = 'skydive-board', okS = (x, n) => typeof x === 'string' && x.length <= n, okN = (x, a, b) => typeof x === 'number' && isFinite(x) && x >= a && x <= b;
 // [id, name, score, place, weather, altitude, seconds, metres, hoops, players, date]
 const valid = (e) => Array.isArray(e) && e.length === 11 && okS(e[0], 14) && /^[a-z0-9]+$/.test(e[0]) && okS(e[1], 16) && okN(e[2], 0, 30000) && okN(e[3], 0, 9) && okS(e[4], 10) && okN(e[5], 0, 10000) && okN(e[6], 0, 9999) && okN(e[7], 0, 1e6) && okN(e[8], 0, 60) && okN(e[9], 1, 5) && okN(e[10], 0, 1e14);
@@ -72,9 +84,10 @@ export class Board {
   constructor(clean) { this.clean = clean; this.l = []; try { this.l = (JSON.parse(localStorage.getItem(KEY)) || []).filter(valid); } catch { /* private mode */ } }
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.l)); } catch { /* ignore */ } }
   trim() { // the best sixty by every measure stay
-    const keep = new Set(); for (const by of ['score', 'time', 'acc']) this.rank(by).slice(0, 60).forEach((e) => keep.add(e)); this.l = this.l.filter((e) => keep.has(e)); }
+    const keep = new Set(); for (const w of [false, true]) for (const by of ['score', 'time', 'acc']) { this.rank(by, -1, w).slice(0, 60).forEach((e) => keep.add(e)); for (let p = 0; p < 10; p++) if (isWing(p) === w) this.rank(by, p, w).slice(0, 25).forEach((e) => keep.add(e)); } this.l = this.l.filter((e) => keep.has(e)); }
   add(e) { this.l.push(e); this.trim(); this.save(); }
-  merge(list) { if (!Array.isArray(list)) return false; let n = 0; const has = new Set(this.l.map((e) => e[0])); for (const e of list.slice(0, 20)) if (valid(e) && !has.has(e[0])) { const c = [...e]; c[1] = this.clean(c[1]); this.l.push(c); has.add(c[0]); n++; } if (n) { this.trim(); this.save(); } return n > 0; }
-  rank(by = 'score', place = -1) { const L = this.l.filter((e) => (place < 0 || e[3] === place) && (by === 'score' ? e[2] > 0 : e[2] > 0 && (by === 'time' ? e[7] <= 60 : true))); const k = { score: (e) => -e[2], time: (e) => e[6] / (e[5] / 1000), acc: (e) => e[7] }[by]; return L.sort((a, b) => k(a) - k(b) || a[10] - b[10]); }
-  top() { const s = new Set(); for (const by of ['score', 'time', 'acc']) this.rank(by).slice(0, by === 'score' ? 10 : 3).forEach((e) => s.add(e)); return [...s]; }
+  merge(list) { if (!Array.isArray(list)) return false; let n = 0; const has = new Set(this.l.map((e) => e[0])); for (const e of list.slice(0, 40)) if (valid(e) && !has.has(e[0])) { const c = [...e]; c[1] = this.clean(c[1]); this.l.push(c); has.add(c[0]); n++; } if (n) { this.trim(); this.save(); } return n > 0; }
+  // one row per player: only the best jump by the chosen measure
+  rank(by = 'score', place = -1, wing = false) { const L = this.l.filter((e) => isWing(e[3]) === wing && (place < 0 || e[3] === place) && (by === 'score' ? e[2] > 0 : e[2] > 0 && (by === 'time' ? e[7] <= 60 : true))); const k = { score: (e) => -e[2], time: (e) => e[6] / (e[5] / 1000), acc: (e) => e[7] }[by]; const seen = new Set(); return L.sort((a, b) => k(a) - k(b) || a[10] - b[10]).filter((e) => { const n = who(e[1]); return !seen.has(n) && seen.add(n); }); }
+  top() { const s = new Set(); for (const w of [false, true]) for (const by of ['score', 'time', 'acc']) this.rank(by, -1, w).slice(0, by === 'score' ? 10 : 3).forEach((e) => s.add(e)); return [...s]; }
 }

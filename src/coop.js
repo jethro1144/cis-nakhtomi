@@ -6,16 +6,17 @@ import { MATID } from './mat.js';
 import { Character } from './character.js';
 import { Canopy } from './canopy.js';
 import { P2P, MAXP, codeFromUrl, newCode } from './p2p.js';
-import { WEATHER, PLACES } from './data.js';
+import { WEATHER, PLACES, isWing } from './data.js';
 import { clamp, damp } from './lib.js';
 
-const V = THREE.Vector3, UP = new V(0, 1, 0), ENV = ['place', 'weather', 'time', 'alt', 'wind'], GEAR = ['suit', 'suit2', 'trim', 'helmet', 'c1', 'c2', 'c3'];
+const V = THREE.Vector3, UP = new V(0, 1, 0), ENV = ['place', 'weather', 'time', 'alt', 'wind', 'start'], GEAR = ['suit', 'suit2', 'trim', 'helmet', 'c1', 'c2', 'c3'];
 const r2 = (x) => Math.round(x * 100) / 100, r4 = (x) => Math.round(x * 1e4) / 1e4, dir = (h) => new V(Math.sin(h), 0, Math.cos(h)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // everything below comes from other people's pages, so nothing is trusted
 const num = (x, lo, hi, d = 0) => (typeof x === 'number' && isFinite(x) ? clamp(x, lo, hi) : d), arr = (a, n, lim) => (Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && isFinite(x) && Math.abs(x) <= lim) ? a : null);
 export const cleanName = (s) => (typeof s === 'string' ? s.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) : '');
 // where each player stands in the plane, relative to the door
 export const SEATS = [[-.06, .34], [-.3, -.38], [-.95, .36], [-1.05, -.37], [-1.65, 0]];
+export const EDGE = [[-.12, 0], [-.12, .92], [-.12, -.92], [-.12, 1.75], [-.12, -1.75]]; // side by side on the exit platform
 export const ringR = (n) => 1.02 + (n > 2 ? .36 / Math.tan(Math.PI / n) : 0);
 
 class Mate {
@@ -97,7 +98,7 @@ export class Coop {
   readInfo(m, i) {
     const g = Array.isArray(i.g) ? i.g : []; m.info = { name: cleanName(i.n) || 'მოთამაშე ' + (m.order + 1), g: GEAR.map((_, k) => (/^#[0-9a-f]{6}$/i.test(g[k]) ? g[k] : '#f06a1a')), pat: num(i.pat, 0, 3) | 0 }; m.paint();
     const rev = num(i.rev, 0, 1e9) | 0, e = i.env || {}; if (rev > this.rev || (rev === this.rev && m.order === 0)) {
-      const env = { place: clamp(num(e.place, 0, PLACES.length - 1) | 0, 0, PLACES.length - 1), weather: typeof e.weather === 'string' && Object.hasOwn(WEATHER, e.weather) ? e.weather : 'cumulus', time: num(e.time, 0, 24, 14), alt: num(e.alt, 1000, 9000, 4000), wind: num(e.wind, 0, 14, 4) };
+      const env = { place: clamp(num(e.place, 0, PLACES.length - 1) | 0, 0, PLACES.length - 1), weather: typeof e.weather === 'string' && Object.hasOwn(WEATHER, e.weather) ? e.weather : 'cumulus', time: num(e.time, 0, 24, 14), alt: num(e.alt, 1000, 9000, 4000), wind: num(e.wind, 0, 14, 4), start: e.start === 'heli' ? 'heli' : 'cliff' };
       this.rev = rev; const s = this.h.set; if (ENV.some((k) => s[k] !== env[k])) { this.h.applyEnv(env); this.pushInfo(); }
     }
     const run = num(i.run, 0, 1e9) | 0, fresh = m.runSeen !== null && run > m.runSeen; m.runSeen = run; if (run > this.run) { this.run = run; this.jumpAt = 0; this.pushInfo(); if (fresh) this.h.start(); }
@@ -107,11 +108,13 @@ export class Coop {
   busyAir() { return this.list.some((m) => ['plane', 'fly', 'land'].includes(m.st?.ph)); }
   // ---- boarding: everyone rides the same run-in, on the clock of the earliest player aboard ----
   aboard() { return this.list.filter((m) => m.st?.ph === 'plane' && m.fresh).sort((a, b) => a.order - b.order); }
-  board() { if (!this.sess) return 0; const m = this.aboard().find((x) => x.st.rt < 55); if (m) { this.run = Math.max(this.run, m.runSeen || 0); return m.st.rt + m.age(); } return 0; }
+  board() { if (!this.sess) return 0; const m = this.aboard().find((x) => x.st.rt < (isWing(this.h.set.place) ? 590 : 55)); if (m) { this.run = Math.max(this.run, m.runSeen || 0); return m.st.rt + m.age(); } return 0; }
   announce() { if (!this.sess || this.aboard().length) return; this.run = Math.max(this.run, ...this.list.map((m) => m.runSeen || 0)) + 1; this.jumpAt = 0; this.pushInfo(); }
   clock(rt) { const m = this.aboard()[0]; if (!m || m.order > this.order) return 0; const e = m.st.rt + m.age() - rt; return Math.abs(e) < 4 ? e : 0; }
   // one press starts a short count for the whole plane; returns false when alone, so the caller just jumps
   requestJump(rt) { if (!this.aboard().length) return false; if (!this.jumpAt) { this.jumpAt = rt + 3; this.pushInfo(); } return true; }
+  // players flying their wingsuits near this one
+  wingmen(pos, r) { return this.list.filter((m) => m.live && m.fresh && m.st.ph === 'fly' && !m.st.c && m.hero.group.position.distanceTo(pos) < r).length; }
   exit() { // called at the moment of the exit
     const a = this.aboard(); this.jumpAt = 0; this.pushInfo(); if (!a.length) { this.hold = ''; return; } this.exitSet = new Set(a.map((m) => m.id)); this.exitT = performance.now(); this.hold = [{ id: this.me, order: this.order }, ...a].sort((x, y) => x.order - y.order)[0].id;
   }
@@ -152,13 +155,13 @@ export class Coop {
     const s = m.st, inP = s && (s.ph === 'plane' || s.ph === 'menu'); const vis = this.paired && !!s && !!m.info && (inP ? (s.ph === L.phase || (s.ph === 'plane' && L.phase !== 'menu')) && L.plane.visible : L.phase !== 'menu');
     if (!vis) { m.hide(); return; }
     if (!m.hero) m.build(); const H = m.hero, G = H.group, first = !m.live; m.live = true; G.visible = true;
-    if (inP) { L.plane.updateMatrixWorld(true); const l = L.door.clone(), k = SEATS[m.order] || SEATS[4]; l.y = .81; l.x += k[0]; l.z += k[1]; G.position.copy(l.applyMatrix4(L.plane.matrixWorld)); G.quaternion.copy(L.plane.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.PI / 2)); }
+    if (inP) { L.plane.updateMatrixWorld(true); const l = L.door.clone(), k = L.seats[m.order] || L.seats[4]; l.y = L.sy; l.x += k[0]; l.z += k[1]; G.position.copy(l.applyMatrix4(L.plane.matrixWorld)); G.quaternion.copy(L.plane.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.PI / 2)); }
     else {
       const stale = performance.now() - s.at > 1500, tg = s.p.clone().addScaledVector(s.v, m.age()); if (!stale) G.position.addScaledVector(s.v, dt);
       if (first || G.position.distanceTo(tg) > 40) { G.position.copy(tg); G.quaternion.copy(s.q); } else { G.position.lerp(tg, 1 - Math.exp(-dt * (m.wasP ? 12 : 6))); G.quaternion.slerp(s.q, 1 - Math.exp(-dt * 14)); }
     }
     m.wasP = inP; let i = 0; for (const n in H.cur) { const c = H.cur[n]; for (let k = 0; k < 3; k++) c[k] = first ? s.b[i++] : damp(c[k], s.b[i++], 16, dt); H.b[n].rotation.set(c[0], c[1], c[2]); }
-    H.col.uFlap.value = s.fl; const C = m.can, c = !inP && s.c; C.group.visible = !!c; H.col.uDrop.value = c ? 1 : 0;
+    H.col.uFlap.value = s.fl; const C = m.can, c = !inP && s.c; C.group.visible = !!c; H.col.uDrop.value = c ? 1 : 0; H.suitUp(L.wing, !c);
     if (c) {
       const z = C.s, k = first || !m.hadC ? 1 : 1 - Math.exp(-dt * 14); m.hadC = true; ['line', 'open', 'bl', 'br', 'fr'].forEach((n, j) => { z[n] += (clamp(c[j], 0, 1) - z[n]) * k; }); z.dead += (clamp(c[6], 0, 1) - z.dead) * k;
       if (s.cp && s.cq) { C.group.position.copy(s.cp); C.group.quaternion.copy(s.cq); } else { C.group.position.copy(G.position); C.group.quaternion.copy(G.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(UP, c[5])); }
@@ -170,7 +173,7 @@ export class Coop {
   // both arms of every grip reach for the same point between the two shoulders
   arms(L, dt) {
     const P = [], hero = (x) => (x.m ? x.m.hero : L.hero), done = new Set(); hero({}).group.updateMatrixWorld(true);
-    if (L.phase === 'plane' || L.phase === 'menu') { const by = {}; by[this.order] = L.hero; for (const m of this.list) if (m.live && m.wasP) by[m.order] = m.hero; for (const [a, b] of [[0, 1], [2, 3]]) if (by[a] && by[b]) P.push([by[a], 'L', by[b], 'R']); }
+    if (L.wing) { /* wings need free arms */ } else if (L.phase === 'plane' || L.phase === 'menu') { const by = {}; by[this.order] = L.hero; for (const m of this.list) if (m.live && m.wasP) by[m.order] = m.hero; for (const [a, b] of [[0, 1], [2, 3]]) if (by[a] && by[b]) P.push([by[a], 'L', by[b], 'R']); }
     else for (const tok of new Set([this.hold, ...this.list.map((m) => m.st?.hd)])) { if (!tok || done.has(tok)) continue; done.add(tok); const M = this.members(tok).filter((x) => !x.m || x.m.live), n = M.length; if (n > 1) for (let i = 0; i < n; i++) P.push([hero(M[i]), 'R', hero(M[(i + 1) % n]), 'L']); }
     const want = new Map(); for (const [a, sa, b, sb] of P) { const p = a.shoulder(sa), q = b.shoulder(sb), d = p.distanceTo(q); if (d > 2.6) continue; const g = p.add(q).multiplyScalar(.5), w = clamp((2.6 - d) / .9, 0, 1); want.set(a.group.uuid + sa, [g, w]); want.set(b.group.uuid + sb, [g, w]); }
     for (const H of [L.hero, ...this.list.filter((m) => m.live).map((m) => m.hero)]) for (const s of ['L', 'R']) { const w = want.get(H.group.uuid + s); H.reach(s, w?.[0], w?.[1] || 0, dt); }
