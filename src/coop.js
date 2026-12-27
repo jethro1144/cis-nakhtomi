@@ -30,7 +30,7 @@ class Mate {
     // clock offset from the fastest packet, one-way delay from the echoed stamp
     const off = now - t; this.off = this.off === null ? off : Math.min(this.off + .15, off);
     const e = s.e && typeof s.e === 'object' && Object.hasOwn(s.e, me) ? arr(s.e[me], 2, 1e12) : null; if (e && e[0] > 0) { const r = now - e[0] - e[1]; if (r >= 0 && r < 3000) this.rtt = this.rtt === null ? r : r < this.rtt ? r : this.rtt + (r - this.rtt) * .04; }
-    this.st = { t, at: now, ph: ['menu', 'plane', 'fly', 'land', 'done'].includes(s.ph) ? s.ph : 'menu', p: new V(...p), v: new V(...v), q: new THREE.Quaternion(...q).normalize(), b, c, cp: cp && new V(...cp), cq: cq && new THREE.Quaternion(...cq).normalize(), rt: num(s.rt, 0, 600), fl: num(s.fl, 0, 2), sc: num(s.sc, -1, 1e6, -1), w: !!s.w, hd, h: num(s.h, -1e4, 1e4), fm: !!s.fm, inp: arr(s.in, 2, 1) || [0, 0] };
+    this.st = { t, at: now, ph: ['menu', 'plane', 'fly', 'land', 'done'].includes(s.ph) ? s.ph : 'menu', p: new V(...p), v: new V(...v), q: new THREE.Quaternion(...q).normalize(), b, c, cp: cp && new V(...cp), cq: cq && new THREE.Quaternion(...cq).normalize(), rt: num(s.rt, 0, 600), fl: num(s.fl, 0, 2), sc: num(s.sc, -1, 1e6, -1), a: num(s.a, 0, 1e6), w: !!s.w, hd, h: num(s.h, -1e4, 1e4), fm: !!s.fm, inp: arr(s.in, 2, 1) || [0, 0] };
     if (this.st.sc !== this.sc) { this.sc = this.st.sc; this.co.h.changed(); }
   }
   build() { MATID.v = 3 + this.slot; this.hero = new Character(); this.can = new Canopy(); MATID.v = 0; this.group = [this.hero.group, this.can.group]; this.hide(); this.paint(); }
@@ -145,7 +145,7 @@ export class Coop {
   crew() { const L = this.members(); return { n: L.length, lead: L.length > 1 && !L[0].m, inp: L.filter((x) => x.m).map((x) => x.m.st.inp) }; }
   update(dt, t, L) { // L: {phase, plane, door, cam, hero}
     this.acc += dt; if (this.sess && this.acc > .045) {
-      this.acc = 0; const s = this.h.state(), o = { t: Math.round(performance.now() * 10) / 10, ph: s.ph, p: s.p.toArray().map(r2), v: s.v.toArray().map(r2), q: s.q.toArray().map(r4), b: s.b.map(r2), rt: r2(s.rt), fl: r2(s.fl), sc: s.sc, w: s.w ? 1 : 0, hd: this.hold, h: r4(wrap(s.h)), fm: s.fm ? 1 : 0, in: s.in };
+      this.acc = 0; const s = this.h.state(), o = { t: Math.round(performance.now() * 10) / 10, ph: s.ph, p: s.p.toArray().map(r2), v: s.v.toArray().map(r2), q: s.q.toArray().map(r4), b: s.b.map(r2), rt: r2(s.rt), fl: r2(s.fl), sc: s.sc, a: s.a, w: s.w ? 1 : 0, hd: this.hold, h: r4(wrap(s.h)), fm: s.fm ? 1 : 0, in: s.in };
       if (s.c) { o.c = s.c.map(r2); if (s.cp) { o.cp = s.cp.toArray().map(r2); o.cq = s.cq.toArray().map(r4); } } o.e = {}; for (const m of this.list) if (m.st) o.e[m.id] = [m.st.t, Math.round((performance.now() - m.st.at) * 10) / 10];
       this.sess.presence({ s: o }).catch(() => {});
     }
