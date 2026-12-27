@@ -1,11 +1,11 @@
 // The game speaks Georgian. In English every text on the page is translated the moment it appears, so the rest of the code does not have to know.
 import { EN } from './en.js';
 const KA = /[\u10D0-\u10FF]/, D = new Map(), P = [], esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-for (const l of EN.trim().split('\n')) { const i = l.indexOf(' = '), k = l.slice(0, i), v = l.slice(i + 3); if (/\{n?\}/.test(k)) P.push([new RegExp('^' + k.split(/(\{n?\})/).map((x) => (x === '{}' ? '(.+?)' : x === '{n}' ? '([\\d.,]+(?: \\d+)*)' : esc(x).replace(/ /g, ' +'))).join('') + '$', 's'), v, k.replace(/\{n?\}/g, '').length + (k.includes('{n}') ? 3 : 0)]); else D.set(k, v); }
+for (const l of EN.trim().split('\n')) { const i = l.indexOf(' = '), k = l.slice(0, i), v = l.slice(i + 3); if (/\{n?\}/.test(k)) P.push([new RegExp('^' + k.split(/(\{n?\})/).map((x) => (x === '{}' ? '(.+?)' : x === '{n}' ? '(\\d+(?:\u00a0\\d{3})*(?:[.,]\\d+)?)' : esc(x).replace(/ /g, '[ \u00a0]+'))).join('') + '$', 's'), v, k.replace(/\{n?\}/g, '').length + (k.includes('{n}') ? 3 : 0)]); else D.set(k, v); }
 P.sort((a, b) => b[2] - a[2]); // the most exact sentence first
 const cache = new Map();
 function part(s, n) {
-  if (!KA.test(s)) return s; const a = /^\s*/.exec(s)[0], z = /\s*$/.exec(s.slice(a.length))[0], t = s.slice(a.length, s.length - z.length).replace(/\u00a0/g, ' '); if (!t) return s; if (D.has(t)) return a + D.get(t) + z; if (n > 6) return s;
+  if (!KA.test(s)) return s; const a = /^\s*/.exec(s)[0], z = /\s*$/.exec(s.slice(a.length))[0], t = s.slice(a.length, s.length - z.length); if (!t) return s; const w = D.get(t.replace(/\u00a0/g, ' ')); if (w) return a + w + z; if (n > 6) return s;
   let b = ''; const good = (x) => { b ||= x; return !KA.test(x); }; // the first way that leaves nothing in Georgian wins; a player's name may stay
   for (const [r, v] of P) { const m = r.exec(t); if (m) { let i = 1; const x = a + v.replace(/\{[_n]?\}/g, (h) => { const e = part(m[i++], n + 1); return h === '{_}' ? e[0].toLowerCase() + e.slice(1) : e; }) + z; if (good(x)) return x; } }
   for (const q of [': ', '. ', ', ', ' + ', ' · ']) for (let i = t.indexOf(q); i > 0; i = t.indexOf(q, i + 1)) { const k = q === '. ' ? 1 : 0, x = a + part(t.slice(0, i + k), n + 1) + q.slice(k) + part(t.slice(i + q.length), n + 1) + z; if (good(x)) return x; }
