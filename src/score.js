@@ -100,7 +100,6 @@ export class Board {
   trim() { // the best sixty by every measure stay
     const keep = new Set(); for (const w of [false, true]) for (const by of ['score', 'time', 'acc']) { this.rank(by, -1, w).slice(0, 60).forEach((e) => keep.add(e)); for (let p = 0; p < PLACES.length; p++) if (isWing(p) === w) this.rank(by, p, w).slice(0, 25).forEach((e) => keep.add(e)); } this.l = this.l.filter((e) => keep.has(e)); }
   add(e) { this.l.push(e); this.trim(); this.save(); }
-  rename(id, name) { const e = this.l.find((x) => x[0] === id); if (e) { e[1] = name; this.trim(); this.save(); } }
   merge(list) { if (!Array.isArray(list)) return false; let n = 0; const has = new Set(this.l.map((e) => e[0])); for (const e of list.slice(0, 40)) if (valid(e) && !has.has(e[0])) { const c = [...e]; c[1] = this.clean(c[1]); this.l.push(c); has.add(c[0]); n++; } if (n) { this.trim(); this.save(); } return n > 0; }
   // one row per player: only the best jump by the chosen measure
   rank(by = 'score', place = -1, wing = false) { const L = this.l.filter((e) => isWing(e[3]) === wing && (place < 0 || e[3] === place) && (by === 'score' ? e[2] > 0 : e[2] > 0 && (by === 'time' ? e[7] <= 60 : true))); const k = { score: (e) => -e[2], time: (e) => e[6] / (e[5] / 1000), acc: (e) => e[7] }[by]; const seen = new Set(); return L.sort((a, b) => k(a) - k(b) || a[10] - b[10]).filter((e) => { const n = who(e[1]); return !seen.has(n) && seen.add(n); }); }

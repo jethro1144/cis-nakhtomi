@@ -63,7 +63,7 @@ export class Coop {
   get list() { return this.bots.length ? [...this.mates.values(), ...this.bots] : this.real; }
   setBots(L) { for (const b of this.bots) { b.hide(); if (b.hero) this.pool[b.slot] = b; } this.bots = L; for (const b of L) { const o = this.pool[b.slot]; if (o) { Object.assign(b, { hero: o.hero, can: o.can, group: o.group }); b.paint(); } } }
   get live() { return this.list.some((m) => m.live); }
-  setName(n) { this.name = cleanName(n); try { localStorage.setItem('skydive-name', this.name); } catch { /* private mode */ } this.pushInfo(); }
+  setName(n) { n = cleanName(n); if (!/[\p{L}\p{N}]/u.test(n)) { this.h.changed(); return false; } this.name = n; try { localStorage.setItem('skydive-name', this.name); } catch { /* private mode */ } this.pushInfo(); this.h.changed(); return true; }
   async toggle() {
     if (this.busy) return; if (this.sess) { this.end(); return this.setS('off'); }
     if (!this.room && !this.p2p || this.status === 'none') return; this.busy = true; this.setS('joining');
