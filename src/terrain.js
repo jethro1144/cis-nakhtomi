@@ -21,7 +21,7 @@ const HEIGHT = /* glsl */`
 uniform float uBiome,uMap,uWing,uSnowL;uniform vec4 uV0,uV1,uV2,uV3; // uV: see valley()
 float air(vec2 p){return uWing>.5?1.-smoothstep(130.,400.,length(p)):1.-smoothstep(820.,1900.,length(p*vec2(1.,.8)));}
 vec2 rotv(vec2 p){return vec2(p.x*.94-p.y*.34,p.y*.94+p.x*.34);}
-float cx(float z){return smoothstep(-250.,-1300.,z)*(uV0.x*sin(z/uV0.y+uV1.x)+uV0.z*sin(z/uV0.w+uV1.y));}
+float cx(float z){return (1.-smoothstep(-1300.,-450.,z))*smoothstep(-5330.,-4600.,z)*(uV0.x*sin(z/uV0.y+uV1.x+.9*sin(z/(uV0.y*3.7)))+uV0.z*sin(z/uV0.w+uV1.y));}
 float flr(float s){float t=clamp(s,0.,5600.);return uV2.z+uV2.x*max(t-500.,0.)+uV2.y*smoothstep(430.,740.,t)+24.*sin(t/210.)*smoothstep(900.,1500.,t);}
 float exitR(vec2 p){return length(vec2(p.x-cx(p.y),-p.y-5385.));}
 `;
@@ -109,17 +109,17 @@ float volcano(vec2 p){
  return h;}
 // ---- wingsuit maps: one winding valley from the exit cliff down to the landing meadow ----
 float valley(vec2 p){
- float s=-p.y,x=p.x-cx(p.y),sd=sign(x),d=abs(x),F=flr(s);
+ float s=-p.y,x=p.x-cx(p.y),sd=sign(x),cv=(cx(p.y+4.)-cx(p.y-4.))/8.,d=abs(x)/sqrt(1.+cv*cv),F=flr(s); // distance across the bend
  if(uV3.z>.5)F=mix(F,-70.,smoothstep(300.,520.,-s+60.*(fbm(p/150.,3)-.5)));
  float rib=ridged(vec2(s/430.+sd*7.3,sd*3.),3);
- float hw=max(uV1.z*(1.+.25*sin(s/390.+sd))*(1.2-.6*rib),66.);hw=mix(520.+.3*clamp(-s,0.,1500.),hw,smoothstep(250.,1000.,s));
+ float hw=max(uV1.z*(1.+.25*sin(s/390.+sd))*(1.2-.6*rib),46.);hw=mix(520.+.3*clamp(-s,0.,1500.),hw,smoothstep(250.,1000.,s));
  float e=d-hw+(fbm(p/230.,4)-.5)*120.*smoothstep(45.,140.,d);
  float H=uV2.w*(.7+.6*fbm(p/900.+5.,3)),t=sat(e/uV1.w);
  float h=F+mix(smoothstep(0.,1.,t),steps(t,4.),uV3.y)*H+20.*pow(min(d/hw,1.),3.);
  float o=max(e-uV1.w,0.);h+=(1.-exp(-o/1300.))*uV3.w*(.4+1.7*pow(ridged(p/3400.+2.,6),1.3))+min(o,700.)*.12;
  if(uV3.z<.5)h=max(h,F+smoothstep(1500.,5200.,-s+1400.*(fbm(p/1500.+3.,4)-.5))*(180.+uV3.w*2.6*pow(ridged(p/4300.+7.,6),1.25)));
  if(uV3.x>.5&&s>700.&&s<5150.){vec2 g=p/215.,i=floor(g);
-  for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){vec2 c2=i+vec2(a,b),r=hash22(c2+3.);if(hash12(c2+11.)<.3)continue;vec2 ce=(c2+.2+.6*r)*215.;float dc=abs(ce.x-cx(ce.y));if(dc<138.||dc>1100.||ce.y>-900.||ce.y<-4950.)continue;
+  for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){vec2 c2=i+vec2(a,b),r=hash22(c2+3.);if(hash12(c2+11.)<.3)continue;vec2 ce=(c2+.2+.6*r)*215.;float dc=abs(ce.x-cx(ce.y));if(dc<92.+36.*r.y||dc>1100.||ce.y>-900.||ce.y<-4950.)continue;
    float R=26.+36.*r.y,dd=length((p-ce)*vec2(1.,.75+.5*r.x))/R+(fbm(p/38.,3)-.5)*.55;float tp=flr(-ce.y)+130.+360.*hash12(c2+5.)+14.*fbm(p/25.,3);h=max(h,mix(h,tp,smoothstep(1.2,.86,dd)));}}
  float q=exitR(p),cl=smoothstep(5255.,5330.,s+(fbm(p/70.,3)-.5)*22.);
  float top=flr(5300.)+700.+min(.55*max(s-5490.,0.),520.)+(ridged(p/900.,5)-.25)*330.*smoothstep(90.,460.,q);

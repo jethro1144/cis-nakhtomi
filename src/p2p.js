@@ -3,7 +3,7 @@
 // whoever holds the invite code relays between the others, and somebody else takes over if they leave.
 import { Peer } from 'peerjs';
 
-const HOST = 'cis-nakhtomi-v3-', TIMEOUT = 12000, SLOW = ['i', 'r'];
+const HOST = 'cis-nakhtomi-v4-', TIMEOUT = 12000, SLOW = ['i', 'r'];
 export const MAXP = 5;
 export const codeFromUrl = () => /^#j-([a-z0-9]{10})$/.exec(location.hash)?.[1] || '';
 export const newCode = () => [...crypto.getRandomValues(new Uint8Array(10))].map((x) => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { COMMON, LIGHT } from './glsl.js';
 import { S, pick } from './shared.js';
-import { rng, clamp } from './lib.js';
+import { rng, clamp, sstep } from './lib.js';
 import { MASS, density } from './physics.js';
 import { isWing, midX, EXIT_S } from './data.js';
 
@@ -31,11 +31,14 @@ export class Course {
     }
     wind.turb = turb;
   }
-  // hoops down the valley of a wingsuit map: a line a glide of 2.7 along the valley can hold, as near the ground and the walls as is safe
+  // hoops down the valley of a wingsuit map: through every bend, sinking quickly to treetop height and staying there
   wing(w, surf, y0, seed) {
-    this.clear(); const r = rng(seed + 5), P = []; let y = y0 - 530, ps = EXIT_S - 640, k = clamp((y - surf(midX(w, -820), -820) - 58) / (ps - 820), .32, .42), wob = r() * 6.28; const clear = (x, z, R) => { let h = -1e9; for (let i = 0; i < 13; i++) { const a = i * .5236, q = i ? R : 0; h = Math.max(h, surf(x + Math.cos(a) * q, z + Math.sin(a) * q)); } return h; };
-    for (let s = ps; s > 760; s -= 290) { wob += 1.1 + r(); y -= (ps - s) * k; ps = s; let off = Math.sin(wob) * (w.pil ? 20 : w.hw > 150 ? 42 : 16), x = midX(w, -s) + off, g = clear(x, -s, 24); if (g > y - 34) { x -= off; g = clear(x, -s, 24); } y = Math.max(y, g + 36); P.push(new V(x, y, -s)); }
-    P.forEach((p, i) => { const b = P[Math.min(i + 1, P.length - 1)], a = P[Math.max(0, i - 1)], gold = i % 4 === 3; this.add(p, b.clone().sub(a).normalize(), gold ? 9 : 13, gold ? 'gold' : 'ff'); this.list.at(-1).low = 80; });
+    this.clear(); const r = rng(seed + 5), P = [], clear = (x, z, R) => { let h = -1e9; for (let i = 0; i < 13; i++) { const a = i * .5236, q = i ? R : 0; h = Math.max(h, surf(x + Math.cos(a) * q, z + Math.sin(a) * q)); } return h; }; let wob = r() * 6.28, y = y0 - 480, px = 0, ps = EXIT_S - 640;
+    for (let s = ps; s > 740; s -= 205) {
+      wob += 1.1 + r(); const m = midX(w, -s), off = Math.sin(wob) * (w.hw > 150 ? 22 : 9); let x = m + off, g = clear(x, -s, 20); const g0 = clear(m, -s, 20); if (g > g0 + 14) { x = m; g = g0; }
+      const L = P.length ? Math.hypot(x - px, ps - s) : 0, t = sstep(3400, 4600, s), want = g + 40 + 235 * t; y = Math.max(g + 31, Math.min(y - .16 * L, Math.max(want, y - .58 * L))); px = x; ps = s; P.push(new V(x, y, -s));
+    }
+    P.forEach((p, i) => { const b = P[Math.min(i + 1, P.length - 1)], a = P[Math.max(0, i - 1)], n = new V((midX(w, p.z + 6) - midX(w, p.z - 6)) / 12, 0, 1).normalize(), gold = i % 4 === 3; n.y = (b.y - a.y) / Math.max(1, Math.hypot(b.x - a.x, b.z - a.z)); this.add(p, n.normalize(), gold ? 10 : 15, gold ? 'gold' : 'ff'); this.list.at(-1).low = 80; });
   }
   // hoops along a flyable approach from the opening point to the target
   canopy(wind, p0, heading, surf, seed) {
@@ -70,7 +73,7 @@ export class Score {
   dive(v) { const l = v > 80 ? 2 : v > 68 ? 1 : 0; if (l <= this.v) return 0; const x = (l === 2 ? 350 : 150) - this.p.speed; this.v = l; this.p.speed += x; return x; }
   // flying close to rock or ground: the nearer and the faster, the more
   near(dt, d, v) { this.rate = d < 60 && v > 25 ? (8 + 52 * (1 - d / 60) ** 1.4) * clamp(v / 50, .4, 1.5) : 0; const b = this.p.prox; this.p.prox = Math.min(3000, b + this.rate * dt); return Math.floor(this.p.prox / 250) > Math.floor(b / 250); }
-  fast(v) { const l = v > 80 ? 2 : v > 68 ? 1 : 0; return l > this.v ? this.dive(v) : 0; }
+  fast(v) { const l = v > 97 ? 2 : v > 83 ? 1 : 0; if (l <= this.v) return 0; const x = (l === 2 ? 350 : 150) - this.p.speed; this.v = l; this.p.speed += x; return x; }
   openedWing(h) { const x = h > 420 ? 0 : h > 280 ? 100 : h >= 130 ? 250 : 0; this.p.open = x; return x; }
   opened(agl) { const x = agl > 1150 ? 0 : agl > 950 ? 100 : agl >= 740 ? 250 : 0; this.p.open = x; return x; }
 }

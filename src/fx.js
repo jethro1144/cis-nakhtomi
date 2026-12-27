@@ -18,7 +18,13 @@ export class Fx {
       void main(){vec3 B=vec3(24.);vec3 p=mod(aR.xyz*B-uOff+vec3(sin(uTime*1.3+aR.w*40.),0.,cos(uTime*1.1+aR.w*70.))*.35,B)-B*.5;float d=length(p);vec3 v=uRel*.017;float l=length(v);vec3 f=normalize(p+1e-3),dir=l>.01?v/l:vec3(0.,1.,0.);vec3 s=normalize(cross(dir,f)),u=normalize(cross(f,s));
        float r=.006+.011*aR.w+d*.0006;vec3 w=cameraPosition+p+s*position.x*r+u*(position.y*2.-1.)*r+dir*(position.y-.5)*l;vA=step(fract(aR.w*7.),uK)*smoothstep(12.,7.,d)*smoothstep(.4,1.4,d)*r/(r+l*.35);vX=vec2(position.x,position.y*2.-1.);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
       fragmentShader: `in float vA;in vec2 vX;out vec4 o;${COMMON}${LIGHT}void main(){float a=vA*smoothstep(1.,.3,length(vX))*.95;if(a<.004)discard;o=vec4(ambUp()*1.15+keyCol(1000.)*.09*(1.-uOver*.8),a);}` }));
-    for (const m of [this.rain, this.snow]) { m.frustumCulled = false; m.renderOrder = 20; near.add(m); }
+    // dust and ice crystals rushing past at speed
+    this.kv = { value: 0 }; this.vo = { value: new THREE.Vector3() }; this.vr = { value: new THREE.Vector3(0, 0, -60) };
+    this.dust = new THREE.Mesh(mk(900), new THREE.ShaderMaterial({ ...BL, side: THREE.DoubleSide, uniforms: { ...U, uOff: this.vo, uRel: this.vr, uK: this.kv }, vertexShader: `in vec4 aR;uniform vec3 uOff,uRel;uniform float uK;out float vA;out vec2 vX;
+      void main(){vec3 B=vec3(52.);vec3 p=mod(aR.xyz*B-uOff,B)-B*.5;float d=length(p);vec3 v=uRel*(.018+.03*uK);float l=length(v);vec3 dir=v/max(l,1e-4);vec3 s=normalize(cross(dir,normalize(p+1e-3)));float off=length(p-dir*dot(p,dir));
+       vec3 w=cameraPosition+p+dir*position.y*l+s*position.x*(.006+d*.0011);vA=step(aR.w,.25+.75*uK)*uK*smoothstep(26.,15.,d)*smoothstep(2.,5.,off)*(.35+.65*aR.w);vX=position.xy;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+      fragmentShader: `in float vA;in vec2 vX;out vec4 o;${COMMON}${LIGHT}void main(){float a=vA*(1.-vX.x*vX.x)*sin(vX.y*3.1416)*.75;if(a<.003)discard;o=vec4(ambUp()*2.4+keyCol(1000.)*.12,a);}` })); this.dust.visible = false;
+    for (const m of [this.rain, this.snow, this.dust]) { m.frustumCulled = false; m.renderOrder = 20; near.add(m); }
     // lightning bolt ribbon
     this.bg = new THREE.BufferGeometry(); this.bp = new Float32Array(900 * 18); this.bg.setAttribute('position', new THREE.BufferAttribute(this.bp, 3)); this.ba = { value: 0 };
     this.bolt = new THREE.Mesh(this.bg, new THREE.ShaderMaterial({ ...BL, blendDst: THREE.OneFactor, side: THREE.DoubleSide, uniforms: { uA: this.ba }, vertexShader: 'void main(){gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: 'out vec4 o;uniform float uA;void main(){o=vec4(vec3(.65,.75,1.)*55.*uA,1.);}' })); this.bolt.frustumCulled = false; far.add(this.bolt);
@@ -30,6 +36,7 @@ export class Fx {
     if (r() < .65) go(o, new THREE.Vector3((r() - .5) * .3, -1, (r() - .5) * .3).normalize(), o.y - ground, 3.2, 0); this.bg.setDrawRange(0, n * 6); this.bg.attributes.position.needsUpdate = true;
     clouds.boltPos.value.set(o.x, base + 700, o.z, 1); this.fl = 1; this.fd = d; return Math.hypot(d, cam.y - base) / 340;
   }
+  speed(dt, k, rel) { this.kv.value = damp(this.kv.value, k, 4, dt); this.dust.visible = this.kv.value > .02; this.vr.value.copy(rel); this.vo.value.addScaledVector(rel, -dt); for (const a of ['x', 'y', 'z']) this.vo.value[a] %= 52; }
   update(dt, cam, vRel, rain, snow, storm, info, clouds, onThunder) {
     this.kr.value = rain; this.ks.value = snow; this.rain.visible = rain > .01; this.snow.visible = snow > .01;
     this.rel.value.copy(vRel); this.off.value.addScaledVector(vRel, -dt); for (const k of ['x', 'y', 'z']) this.off.value[k] %= 312;
