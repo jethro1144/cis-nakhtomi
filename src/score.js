@@ -10,18 +10,19 @@ const V = THREE.Vector3;
 export class Course {
   constructor(near, far) {
     this.near = near; this.far = far; this.list = []; this.geo = new THREE.TorusGeometry(1, .03, 14, 72); this.in = new THREE.TorusGeometry(.93, .008, 8, 72);
-    this.pool = Array.from({ length: 30 }, () => {
+    // a striped ring; also used for the places of a figure
+    this.ring = (...geo) => {
       const u = { ...pick('uKeyDir', 'uKeyLow', 'uKeyHigh', 'tAmb', 'uOver', 'uFlash', 'uTime', 'uNight'), uC: { value: new THREE.Color() }, uHit: { value: 0 }, uNext: { value: 0 } };
       const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: u, toneMapped: false, vertexShader: 'out vec3 vN,vP,vO;void main(){vO=position;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}',
         fragmentShader: `in vec3 vN,vP,vO;out vec4 o;uniform vec3 uC;uniform float uHit,uNext,uTime,uNight;${COMMON}${LIGHT}
         void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);float a=atan(vO.y,vO.x);float band=step(.5,fract(a*12./6.28318));vec3 al=mix(uC,vec3(.92),band*.85);
          vec3 kc=keyCol(vP.y),H=normalize(V+uKeyDir);vec3 c=al*(kc*(max(dot(N,uKeyDir),0.)*.8+.2)/PI+ambUp());c+=kc*pow(max(dot(N,H),0.),90.)*.35;c+=ambHz()*pow(1.-max(dot(N,V),0.),4.)*.5;
          float run=smoothstep(.75,1.,fract(a/6.28318*2.-uTime*.7));float base=lum(kc)*.12+lum(ambUp())+.02*uNight;c+=uC*base*(1.1*run*uNext+.35*uNext+uNight*3.);c=mix(c,vec3(1.,.95,.8)*base*4.,uHit);o=vec4(c,0.);}` });
-      const g = new THREE.Group(); g.add(new THREE.Mesh(this.geo, m), new THREE.Mesh(this.in, m)); g.children.forEach((x) => { x.frustumCulled = false; }); g.visible = false; g.u = u; return g;
-    });
+      const g = new THREE.Group(); for (const x of geo) { const o = new THREE.Mesh(x, m); o.frustumCulled = false; g.add(o); } g.visible = false; g.u = u; return g;
+    }; this.pool = Array.from({ length: 30 }, () => this.ring(this.geo, this.in));
   }
   clear() { this.w = null; this.list = []; this.i = 0; this.pool.forEach((g) => { g.visible = false; g.removeFromParent(); }); }
-  add(pos, n, R, kind) { const g = this.pool[this.list.length]; if (!g) return; g.position.copy(pos); g.quaternion.setFromUnitVectors(new V(0, 0, 1), n); g.scale.setScalar(R); g.u.uHit.value = 0; g.u.uC.value.set(kind === 'gold' ? 0xf2a900 : kind === 'can' ? 0x18a0d8 : kind === 'hard' ? 0xc02ce0 : 0xff4a1c); g.visible = true; this.near.add(g); this.list.push({ g, pos: pos.clone(), n: n.clone(), R, kind, st: 0, t: 0, side: null }); }
+  add(pos, n, R, kind) { const g = this.pool[this.list.length]; if (!g) return; g.position.copy(pos); g.quaternion.setFromUnitVectors(new V(0, 0, 1), n); g.scale.setScalar(R); g.u.uHit.value = 0; g.u.uC.value.set(kind === 'gold' ? 0xf2a900 : kind === 'can' ? 0x18a0d8 : kind === 'hard' ? 0xc02ce0 : kind === 'fin' ? 0x16a34a : 0xff4a1c); g.visible = true; this.near.add(g); this.list.push({ g, pos: pos.clone(), n: n.clone(), R, kind, st: 0, t: 0, side: null }); }
   // hoops along the neutral fall line, each shifted by what a tracking body can cover
   freefall(wind, p0, v0, surf, seed, from = 420, step = 340) {
     this.clear(); const r = rng(seed), p = p0.clone(), v = v0.clone(), off = new V(), dt = .05, turb = wind.turb; wind.turb = 0; let next = p.y - from, a = r() * 6.283, i = 0;
@@ -57,8 +58,8 @@ export class Course {
     // a hoop of the wide lane is not a miss for somebody who is in the narrow one
     const w = this.w, away = (o) => !o.opt && w?.sp && fork(w, -o.pos.z) && Math.abs(pos.x - laneX(w, -pos.z, 1)) < Math.abs(pos.x - laneX(w, -pos.z)) ? 1 : 0;
     const out = []; this.list.forEach((o, i) => {
-      if (o.st === 0) { const d = pos.clone().sub(o.pos), k = d.dot(o.n), rad = Math.sqrt(Math.max(0, d.lengthSq() - k * k)); if (o.side !== null && o.side < 0 && k >= 0) { if (rad < o.R + .8) { o.st = 1; out.push({ hit: o, i }); } else { o.st = 2; o.skip = away(o); out.push({ miss: o, i }); } } else if (k > 30 || pos.y < o.pos.y - (o.low || 45)) { o.st = 2; o.skip = away(o); out.push({ miss: o, i }); } o.side = k; }
-      if (o.st) o.t += dt; const nx = this.next() === o; o.g.u.uNext.value = nx ? 1 : 0; if (o.st === 1) { o.g.u.uHit.value = 1; o.g.scale.setScalar(o.R * (1 + o.t * .8)); } if (o.t > .55 && o.g.visible) o.g.visible = false;
+      if (o.st === 0 && o.kind !== 'fin') { const d = pos.clone().sub(o.pos), k = d.dot(o.n), rad = Math.sqrt(Math.max(0, d.lengthSq() - k * k)); if (o.side !== null && o.side < 0 && k >= 0) { if (rad < o.R + .8) { o.st = 1; out.push({ hit: o, i }); } else { o.st = 2; o.skip = away(o); out.push({ miss: o, i }); } } else if (k > 30 || pos.y < o.pos.y - (o.low || 45)) { o.st = 2; o.skip = away(o); out.push({ miss: o, i }); } o.side = k; }
+      if (o.st) o.t += dt; const nx = this.next() === o || o.kind === 'fin'; o.g.u.uNext.value = nx ? 1 : 0; if (o.st === 1) { o.g.u.uHit.value = 1; o.g.scale.setScalar(o.R * (1 + o.t * .8)); } if (o.t > .55 && o.g.visible) o.g.visible = false;
       const sc = o.pos.distanceTo(cam) < 330 ? this.near : this.far; if (o.g.parent !== sc) sc.add(o.g);
     }); return out;
   }
@@ -70,7 +71,7 @@ export class Course {
 export const TRICK = [120, 80, 50, 25, 10];
 export class Score {
   constructor() { this.reset(); }
-  reset() { Object.assign(this, { p: { gates: 0, tricks: 0, team: 0, speed: 0, open: 0, prox: 0, hard: 0, lift: 0, swoop: 0, fun: 0 }, streak: 0, best: 0, hards: 0, nerveT: 0, birds: 0, ball: 0, up: 0, ways: 0, passed: {}, gates: 0, golds: 0, kinds: {}, teamT: 0, combo: false, v: 0 }); }
+  reset() { Object.assign(this, { p: { gates: 0, tricks: 0, team: 0, speed: 0, open: 0, prox: 0, hard: 0, lift: 0, swoop: 0, fun: 0, mode: 0 }, streak: 0, best: 0, hards: 0, nerveT: 0, birds: 0, ball: 0, up: 0, ways: 0, passed: {}, gates: 0, golds: 0, kinds: {}, teamT: 0, combo: false, v: 0 }); }
   get air() { return Object.values(this.p).reduce((a, b) => a + b, 0); }
   gate(o) { const x = (o.kind === 'hard' ? 300 : o.kind === 'gold' ? 250 : 100) + Math.min(this.streak, 6) * 25; this.streak++; this.gates++; this.best = Math.max(this.best, this.streak); if (o.kind === 'hard') this.hards++; if (o.kind === 'gold') this.golds++; this.p.gates += x; return x; }
   // circling in rising air, and skimming the ground at speed under the fast canopy
