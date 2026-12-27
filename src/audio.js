@@ -3,7 +3,7 @@ import { damp, clamp } from './lib.js';
 export class Sound {
   constructor() { this.on = true; this.vol = .8; }
   start() {
-    if (this.c) { this.c.resume(); return; } const c = this.c = new (window.AudioContext || window.webkitAudioContext)(); const m = this.m = c.createGain(); m.gain.value = this.on ? this.vol : 0; const cp = c.createDynamicsCompressor(); m.connect(cp).connect(c.destination);
+    if (this.c) { this.c.resume(); return; } const c = this.c = new (window.AudioContext || window.webkitAudioContext)(); const m = this.m = c.createGain(); m.gain.value = this.on ? this.vol : 0; const cp = c.createDynamicsCompressor(); m.connect(cp).connect(c.destination); this.out = cp;
     const nb = this.nb = c.createBuffer(2, c.sampleRate * 4, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = nb.getChannelData(ch); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = (b + .035 * w) / 1.035; d[i] = w * .35 + b * 4.2; } }
     const noise = (type, f, q) => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; s.start(0, Math.random() * 3); const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(m); return { f: fl, g }; };
     this.lo = noise('lowpass', 300, .4); this.mid = noise('bandpass', 900, .5); this.hi = noise('highpass', 3500, .3); this.rain = noise('highpass', 2200, .2); this.flap = noise('bandpass', 420, 1.4);
@@ -11,6 +11,8 @@ export class Sound {
     const e = this.eng = c.createGain(); e.gain.value = 0; const el = this.el = c.createBiquadFilter(); el.type = 'lowpass'; el.frequency.value = 900; e.connect(el).connect(m); for (const [f, g, t] of [[92, .3, 'sawtooth'], [92.7, .25, 'sawtooth'], [184, .12, 'square'], [46, .35, 'triangle'], [1930, .018, 'sine']]) { const o = c.createOscillator(), a = c.createGain(); o.type = t; o.frequency.value = f; a.gain.value = g; o.connect(a).connect(e); o.start(); }
     this.v = { lo: 0, mid: 0, hi: 0, r: 0, e: 0, fl: 0 }; this.birdT = 1;
   }
+  // the same sound as a stream, for the video
+  tap() { if (!this.c) return null; if (!this.ms) { this.ms = this.c.createMediaStreamDestination(); this.out.connect(this.ms); } return this.ms.stream; }
   set(on) { this.on = on; if (this.c) this.m.gain.setTargetAtTime(on ? this.vol : 0, this.c.currentTime, .1); }
   burst(dur, f0, f1, g, type = 'lowpass', delay = 0, att = .02) { if (!this.c) return; const c = this.c, t = c.currentTime + delay, s = c.createBufferSource(); s.buffer = this.nb; s.loop = true; const f = c.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); const a = c.createGain(); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + att); a.gain.exponentialRampToValueAtTime(.0008, t + dur); s.connect(f).connect(a).connect(this.m); s.start(t, Math.random() * 3); s.stop(t + dur + .1); }
   tone(f, d, g = .12, delay = 0, type = 'sine', f2) { if (!this.c) return; const c = this.c, t = c.currentTime + delay, o = c.createOscillator(), a = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + .008); a.gain.setValueAtTime(g, t + d * .7); a.gain.linearRampToValueAtTime(0, t + d); o.connect(a).connect(this.m); o.start(t); o.stop(t + d + .02); }

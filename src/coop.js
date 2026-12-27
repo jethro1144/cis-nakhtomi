@@ -175,7 +175,7 @@ export class Coop {
       if (s.cp && s.cq) { C.group.position.copy(s.cp); C.group.quaternion.copy(s.cq); } else { C.group.position.copy(G.position); C.group.quaternion.copy(G.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(UP, c[5])); }
     } else m.hadC = false;
     // beyond arm's length a player lives in the world pass, so hills and trees can hide them
-    const sc = inP ? L.plane.parent : G.position.distanceTo(L.cam) < 28 ? this.h.sceneNear : this.h.sceneFar; for (const g of m.group) if (g.parent !== sc) sc.add(g);
+    const sc = inP ? L.plane.parent : L.close(G.position, C.group.visible) ? this.h.sceneNear : this.h.sceneFar; for (const g of m.group) if (g.parent !== sc) sc.add(g);
     G.updateMatrixWorld(true); if (c) { C.group.updateMatrixWorld(true); C.s.hp = C.group.worldToLocal(G.position.clone()).toArray(); C.update(t, H.hands(C.group)); }
   }
   // both arms of every grip reach for the same point between the two shoulders

@@ -2,7 +2,7 @@
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const axis = (v) => { const a = Math.abs(v); return a > .14 ? Math.sign(v) * Math.min(1, (a - .14) / .84) ** 1.5 : 0; }; // NaN and undefined fail the comparison
 const KEYS = { 0: 'Space', 1: 'KeyG', 2: 'KeyF', 3: 'KeyV', 4: 'KeyQ', 5: 'KeyE', 8: 'Backspace', 9: 'KeyP', 10: 'KeyT', 11: 'KeyH', 12: 'KeyR', 13: 'KeyF' };
-export const keyOf = (i, mode) => (mode === 'done' ? { 0: 'Enter', 1: 'Escape', 8: 'Backspace' }[i] : mode === 'wing' && i === 1 ? 'KeyC' : KEYS[i]) || null;
+export const keyOf = (i, mode) => (mode === 'replay' ? { 0: 'Space', 1: 'Escape', 3: 'KeyV', 9: 'Space', 14: 'ArrowLeft', 15: 'ArrowRight' }[i] : mode === 'done' ? { 0: 'Enter', 1: 'Escape', 8: 'Backspace' }[i] : mode === 'wing' && i === 1 ? 'KeyC' : KEYS[i]) || null;
 export function mix(inp, p, mode) {
   const c = (v) => clamp(v, -1, 1); if (mode === 'canopy' || mode === 'deploy') { const b = Math.max(0, p.y), l = Math.max(p.lt, 0), r = Math.max(p.rt, 0), m = Math.min(l, r); inp.brake = clamp(inp.brake + b + m, 0, 1); inp.turn2 = c(inp.turn2 - p.x + l - r); inp.riser = clamp(inp.riser + Math.max(0, -p.y), 0, 1); return inp; }
   inp.turn = c(inp.turn + p.x); inp.pitch = c(inp.pitch - p.y - p.lt); if (p.rt > .4) inp.dive = 1; return inp;
