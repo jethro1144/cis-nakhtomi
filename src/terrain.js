@@ -299,7 +299,7 @@ export class Terrain {
 
 const FRAG = /* glsl */`
 in vec3 vW;out vec4 oCol;
-uniform sampler2DArray tMat;uniform float uWing,uSnowL,uNight,uWet,uSnow,uBiome,uGround,uAgl;uniform vec3 uWind;
+uniform sampler2DArray tMat;uniform float uRing,uWing,uSnowL,uNight,uWet,uSnow,uBiome,uGround,uAgl;uniform vec3 uWind;
 ${COMMON}${NOISE2}${SKYLOOK}${LIGHT}${CLOUD}${SHADOW}${TERR}${DIST}
 vec2 P,DX,DY;
 vec4 mt(float l,float s){return textureGrad(tMat,vec3(P/s,l),DX/s,DY/s);}
@@ -451,12 +451,12 @@ void main(){
   al=mix(al,vec3(.72),mk*.85);rough=mix(rough,.7,aa(ru,w));
   float ln=aa(abs(rect(P0,vec2(-360.,60.),vec2(30.,130.)))-.12,w);al=mix(al,vec3(.6,.45,.05),ln*.8);
   // landing bullseye
-  float wob=(g1.b-.5)*.25;float r=Lr+wob;vec3 pea=vec3(.5,.45,.36)*(.55+.8*mtu(0.,P/1.1,DX/1.1,DY/1.1).b);al=mix(al,pea,aa(r-27.,w));
-  float ring=aa(abs(r-24.)-.7,w)+aa(abs(r-15.)-.6,w);al=mix(al,vec3(.78),sat(ring)*.92);al=mix(al,vec3(.72,.07,.03),aa(r-7.,w)*.95);al=mix(al,vec3(.85),aa(abs(r-3.6)-.5,w)*.95);al=mix(al,vec3(.9,.72,.05),aa(r-.8,w));
+  if(uRing>.5){float wob=(g1.b-.5)*.25;float r=Lr+wob;vec3 pea=vec3(.5,.45,.36)*(.55+.8*mtu(0.,P/1.1,DX/1.1,DY/1.1).b);al=mix(al,pea,aa(r-27.,w));
+  float ring=aa(abs(r-24.)-.7,w)+aa(abs(r-15.)-.6,w);al=mix(al,vec3(.78),sat(ring)*.92);al=mix(al,vec3(.72,.07,.03),aa(r-7.,w)*.95);al=mix(al,vec3(.85),aa(abs(r-3.6)-.5,w)*.95);al=mix(al,vec3(.9,.72,.05),aa(r-.8,w));}
   bk*=mix(1.,.35,max(aa(ru,w),aa(ap,w)));
   // lights
   if(uNight>.01){vec2 e=vec2(abs(q.x)-16.5,mod(q.y+30.,60.)-30.);float s=max(.35,px);float gl=exp(-dot(e,e)/(s*s*3.))*step(abs(q.y),625.)*clamp(.5/(s*s),.05,1.);em+=vec3(1.,.82,.5)*gl*2.2;em+=vec3(1.,.75,.4)*exp(-dot(e,e)/60.)*al*.6*step(abs(q.y),640.);
-   float a=atan(P.y,P.x)*24./6.2832;vec2 c=vec2((fract(a)-.5)*7.3,Lr-28.);em+=vec3(.15,1.,.45)*exp(-dot(c,c)/(s*s*2.5))*2.5*clamp(.6/(s*s),.1,1.)+vec3(.2,1.,.5)*exp(-dot(c,c)/16.)*al*.25;
+   float a=atan(P.y,P.x)*24./6.2832;vec2 c=vec2((fract(a)-.5)*7.3,Lr-28.);if(uRing>.5)em+=vec3(.15,1.,.45)*exp(-dot(c,c)/(s*s*2.5))*2.5*clamp(.6/(s*s),.1,1.)+vec3(.2,1.,.5)*exp(-dot(c,c)/16.)*al*.25;
    em+=al*fieldLamp(P,0.,1.);}
  }
  // --- settlement lights at night ---

@@ -5,22 +5,23 @@ import { clamp, damp, lerp, sstep } from './lib.js';
 
 const V = THREE.Vector3, G = 9.80665, UP = new V(0, 1, 0);
 export const MASS = 95, S_CAN = 19.5; // jumper with gear (kg), canopy area (m²)
+export const CANS = { std: [19.5, 1], fast: [11.5, 1.5], acc: [25, .85] }; // area, how briskly it banks
 
 export const density = (h) => 1.225 * Math.pow(Math.max(.05, 1 - 2.25577e-5 * h), 4.25588);
 export const temperature = (h) => 15 - .0065 * h;
 
 export class Wind {
-  constructor() { this.speed = 4; this.dir = .6; this.turb = .2; this.t = 0; this.out = new V(); }
+  constructor() { this.speed = 4; this.dir = .6; this.turb = .2; this.t = 0; this.out = new V(); this.lift = null; }
   at(agl, t, pos) {
     const h = Math.max(agl, 1), s = this.speed * Math.min(3.2, Math.pow(h / 10, .12) + h / 5200), a = this.dir + h * .00012;
     const o = this.out.set(Math.cos(a) * s, 0, Math.sin(a) * s), k = this.turb * (.35 + this.speed * .13) * (h < 400 ? 1 : .75);
     const n = (f, p) => Math.sin(t * f + p + pos.x * .011) * .6 + Math.sin(t * f * 2.17 + p * 1.7 + pos.z * .013) * .3 + Math.sin(t * f * 4.9 + p * 2.3) * .16;
-    o.x += n(.71, 1) * k; o.z += n(.63, 4) * k; o.y += n(.83, 7) * k * .8; return o;
+    o.x += n(.71, 1) * k; o.z += n(.63, 4) * k; o.y += n(.83, 7) * k * .8; if (this.lift && t) o.y += this.lift.at(pos); return o;
   }
 }
 
 export class Jumper {
-  constructor(wind) { this.wind = wind; this.pos = new V(); this.vel = new V(); this.q = new THREE.Quaternion(); this.reset(); }
+  constructor(wind) { this.wind = wind; this.pos = new V(); this.vel = new V(); this.q = new THREE.Quaternion(); this.S = S_CAN; this.brisk = 1; this.reset(); }
   reset() {
     Object.assign(this, { mode: 'plane', heading: 0, yawRate: 0, pitch: 0, roll: 0, trick: null, spin: 0, flips: 0, depT: 0, line: 0, open: 0, bl: 0, br: 0, fr: 0, bank: 0, stall: 0, g: 1, gMax: 1, air: 0, dens: 1.2, t: 0, ffT: 0, canT: 0, maxV: 0, up: new V(0, 1, 0), aad: false, terminal: 0, twist: 0, ca: .5, phi: 0, gam: 0, wT: 0, wing: false, nerve: 0, bst: 0 });
     this.lastA = new V(); this.airV = new V();
@@ -73,11 +74,11 @@ export class Jumper {
       const tl = clamp(inp.brake + Math.max(0, inp.turn2), 0, 1), tr = clamp(inp.brake + Math.max(0, -inp.turn2), 0, 1);
       this.bl = damp(this.bl, tl * ctl, 5.5, dt); this.br = damp(this.br, tr * ctl, 5.5, dt); this.fr = damp(this.fr, inp.riser * ctl * (1 - Math.min(1, inp.brake * 2)), 3, dt);
       const bk = Math.min(this.bl, this.br), bm = (this.bl + this.br) / 2, df = this.bl - this.br;
-      this.stall = damp(this.stall, bk > .93 && sp < 7.4 ? 1 : 0, bk > .93 ? 1.1 : 2.5, dt);
+      this.stall = damp(this.stall, bk > .93 && sp < 7.4 * Math.sqrt(S_CAN / this.S) ? 1 : 0, bk > .93 ? 1.1 : 2.5, dt);
       const fwd = new V(Math.sin(this.heading), 0, Math.cos(this.heading)), side = new V().crossVectors(UP, fwd);
-      this.bank = damp(this.bank, clamp(df * .95, -1.05, 1.05) * clamp(sp / 11, .3, 1.35), 1.75, dt);
+      this.bank = damp(this.bank, clamp(df * .95 * this.brisk ** .6, -1.05 * this.brisk ** .35, 1.05 * this.brisk ** .35) * clamp(sp / 11 * Math.sqrt(this.S / S_CAN), .3, 1.35), 1.75 * this.brisk, dt);
       let ld = new V().crossVectors(vh, side); if (ld.lengthSq() < .01) ld.copy(fwd); ld.normalize(); ld.applyAxisAngle(vh, -this.bank);
-      const CL = (.445 + .5 * bm - .15 * this.fr) * (1 - .65 * this.stall), CD = .118 + .06 * bm + .24 * bm * bm + .5 * this.stall + .01 * this.fr, S = S_CAN;
+      const CL = (.445 + .5 * bm - .15 * this.fr) * (1 - .65 * this.stall), CD = .118 + .06 * bm + .24 * bm * bm + .5 * this.stall + .01 * this.fr, S = this.S;
       const drogue = this.depT > .3 ? .32 : 0, reef = .75 * o ** 1.7 * S * (1 - sstep(.62, 1, o)); // round-parachute behaviour while reefed
       const fly = sstep(.45, 1, o); F.addScaledVector(vh, -q * (CD * S * fly + reef + drogue + lerp(.6, .42, fly))).addScaledVector(ld, q * CL * S * fly);
       // heading follows the airflow; toggles add direct yaw when slow

@@ -6,10 +6,11 @@ import { MATID } from './mat.js';
 import { Character } from './character.js';
 import { Canopy } from './canopy.js';
 import { P2P, MAXP, codeFromUrl, newCode } from './p2p.js';
-import { WEATHER, PLACES, isWing } from './data.js';
+import { WEATHER, PLACES, PATS, isWing } from './data.js';
+import { CANS, S_CAN } from './physics.js';
 import { clamp, damp } from './lib.js';
 
-const V = THREE.Vector3, UP = new V(0, 1, 0), ENV = ['place', 'weather', 'time', 'alt', 'wind', 'start'], GEAR = ['suit', 'suit2', 'trim', 'helmet', 'c1', 'c2', 'c3'];
+const V = THREE.Vector3, UP = new V(0, 1, 0), ENV = ['place', 'weather', 'time', 'alt', 'wind', 'start', 'tgt'], GEAR = ['suit', 'suit2', 'trim', 'helmet', 'c1', 'c2', 'c3'];
 const r2 = (x) => Math.round(x * 100) / 100, r4 = (x) => Math.round(x * 1e4) / 1e4, dir = (h) => new V(Math.sin(h), 0, Math.cos(h)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // everything below comes from other people's pages, so nothing is trusted
 const num = (x, lo, hi, d = 0) => (typeof x === 'number' && isFinite(x) ? clamp(x, lo, hi) : d), arr = (a, n, lim) => (Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && isFinite(x) && Math.abs(x) <= lim) ? a : null);
@@ -34,7 +35,7 @@ class Mate {
     if (this.st.sc !== this.sc) { this.sc = this.st.sc; this.co.h.changed(); }
   }
   build() { MATID.v = 3 + this.slot; this.hero = new Character(); this.can = new Canopy(); MATID.v = 0; this.group = [this.hero.group, this.can.group]; this.hide(); this.paint(); }
-  paint() { if (!this.hero || !this.info) return; const { g, pat } = this.info, H = this.hero.col, C = this.can.col; H.uA.value.set(g[0]); H.uB.value.set(g[1]); H.uC.value.set(g[2]); H.uH.value.set(g[3]); C.uA.value.set(g[4]); C.uB.value.set(g[5]); C.uC.value.set(g[6]); C.uPat.value = pat; }
+  paint() { if (!this.hero || !this.info) return; const { g, pat } = this.info, H = this.hero.col, C = this.can.col; H.uA.value.set(g[0]); H.uB.value.set(g[1]); H.uC.value.set(g[2]); H.uH.value.set(g[3]); C.uA.value.set(g[4]); C.uB.value.set(g[5]); C.uC.value.set(g[6]); C.uPat.value = pat; this.can.group.scale.setScalar(Math.sqrt(CANS[this.info.cs][0] / S_CAN)); }
   hide() { if (this.hero) this.hero.group.visible = this.can.group.visible = false; this.live = false; }
 }
 
@@ -76,7 +77,7 @@ export class Coop {
   drop(id) { const m = this.mates.get(id); if (!m) return; this.mates.delete(id); this.exitSet.delete(id); m.hide(); if (m.info) this.gone = m.info.name; if (m.hero) this.pool[m.slot] = m; }
   pushInfo() {
     if (!this.sess) return; const s = this.h.set; const env = Object.fromEntries(ENV.map((k) => [k, s[k]]));
-    this.sess.presence({ i: { t: this.joined, n: this.name, env, rev: this.rev, run: this.run, g: GEAR.map((k) => s[k]), pat: s.pat, j: this.jumpAt ? [this.run, r2(this.jumpAt)] : 0 } }).catch(() => {});
+    this.sess.presence({ i: { t: this.joined, n: this.name, env, rev: this.rev, run: this.run, g: GEAR.map((k) => s[k]), pat: s.pat, cs: s.can, j: this.jumpAt ? [this.run, r2(this.jumpAt)] : 0 } }).catch(() => {});
   }
   pushTop() { if (this.sess) this.sess.presence({ r: this.h.top() }).catch(() => {}); }
   envChanged() { if (!this.sess) return; this.rev++; this.pushInfo(); }
@@ -96,9 +97,9 @@ export class Coop {
     if (this.mates.size) { if (this.cnt !== this.mates.size) { this.cnt = this.mates.size; this.h.changed(); } this.setS('paired'); } else { this.cnt = 0; if (!(this.p2p && ['full', 'error'].includes(this.status))) this.setS('waiting'); }
   }
   readInfo(m, i) {
-    const g = Array.isArray(i.g) ? i.g : []; m.info = { name: cleanName(i.n) || 'მოთამაშე ' + (m.order + 1), g: GEAR.map((_, k) => (/^#[0-9a-f]{6}$/i.test(g[k]) ? g[k] : '#f06a1a')), pat: num(i.pat, 0, 3) | 0 }; m.paint();
+    const g = Array.isArray(i.g) ? i.g : []; m.info = { name: cleanName(i.n) || 'მოთამაშე ' + (m.order + 1), g: GEAR.map((_, k) => (/^#[0-9a-f]{6}$/i.test(g[k]) ? g[k] : '#f06a1a')), pat: num(i.pat, 0, PATS.length - 1) | 0, cs: Object.hasOwn(CANS, i.cs) ? i.cs : 'std' }; m.paint();
     const rev = num(i.rev, 0, 1e9) | 0, e = i.env || {}; if (rev > this.rev || (rev === this.rev && m.order === 0)) {
-      const env = { place: clamp(num(e.place, 0, PLACES.length - 1) | 0, 0, PLACES.length - 1), weather: typeof e.weather === 'string' && Object.hasOwn(WEATHER, e.weather) ? e.weather : 'cumulus', time: num(e.time, 0, 24, 14), alt: num(e.alt, 1000, 9000, 4000), wind: num(e.wind, 0, 14, 4), start: e.start === 'heli' ? 'heli' : 'cliff' };
+      const env = { place: clamp(num(e.place, 0, PLACES.length - 1) | 0, 0, PLACES.length - 1), weather: typeof e.weather === 'string' && Object.hasOwn(WEATHER, e.weather) ? e.weather : 'cumulus', time: num(e.time, 0, 24, 14), alt: num(e.alt, 1000, 9000, 4000), wind: num(e.wind, 0, 14, 4), start: e.start === 'heli' ? 'heli' : 'cliff', tgt: num(e.tgt, 0, 1) | 0 };
       this.rev = rev; const s = this.h.set; if (ENV.some((k) => s[k] !== env[k])) { this.h.applyEnv(env); this.pushInfo(); }
     }
     const run = num(i.run, 0, 1e9) | 0, fresh = m.runSeen !== null && run > m.runSeen; m.runSeen = run; if (run > this.run) { this.run = run; this.jumpAt = 0; this.pushInfo(); if (fresh) this.h.start(); }
@@ -112,6 +113,8 @@ export class Coop {
   announce() { if (!this.sess || this.aboard().length) return; this.run = Math.max(this.run, ...this.list.map((m) => m.runSeen || 0)) + 1; this.jumpAt = 0; this.pushInfo(); }
   clock(rt) { const m = this.aboard()[0]; if (!m || m.order > this.order) return 0; const e = m.st.rt + m.age() - rt; return Math.abs(e) < 4 ? e : 0; }
   // one press starts a short count for the whole plane; returns false when alone, so the caller just jumps
+  // a clock all pages agree on: the page time of the earliest player, in seconds
+  now() { const m = this.list.filter((x) => x.fresh && x.order < this.order).sort((a, b) => a.order - b.order)[0]; return (performance.now() - (m ? m.off - (m.rtt || 0) / 2 : 0)) / 1000; }
   requestJump(rt) { if (!this.aboard().length) return false; if (!this.jumpAt) { this.jumpAt = rt + 3; this.pushInfo(); } return true; }
   // players flying their wingsuits near this one
   wingmen(pos, r) { return this.list.filter((m) => m.live && m.fresh && m.st.ph === 'fly' && !m.st.c && m.hero.group.position.distanceTo(pos) < r).length; }

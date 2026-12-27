@@ -43,12 +43,12 @@ export class Course {
     for (const q of w.sp || []) for (const u of [.74, .5, .26]) { const s = q[0] + q[1] * u, x = laneX(w, s, 1), n = new V((laneX(w, s - 6, 1) - laneX(w, s + 6, 1)) / 12, -.2, 1).normalize(); this.add(new V(x, clear(x, -s, 9) + 34, -s), n, 10, 'hard'); Object.assign(this.list.at(-1), { low: 80, opt: 1 }); }
   }
   // hoops along a flyable approach from the opening point to the target
-  canopy(wind, p0, heading, surf, seed) {
-    this.clear(); const r = rng(seed + 77), p = p0.clone(), dt = .25, turb = wind.turb; wind.turb = 0; let h = heading, t = 0, last = -4, sgn = r() < .5 ? 1 : -1; const hx = 10.4, sink = 4.6;
+  canopy(wind, p0, heading, surf, seed, goal, k = 1) { // goal(seconds ahead) → where the target will be; k: speed of this canopy
+    this.clear(); const r = rng(seed + 77), p = p0.clone(), dt = .25, turb = wind.turb; wind.turb = 0; let h = heading, t = 0, last = -4, sgn = r() < .5 ? 1 : -1; const hx = 10.4 * k, sink = 4.6 * k, T = new V();
     for (let k = 0; k < 3000; k++) {
-      const agl = p.y - surf(p.x, p.z); if (agl < 75) break; const w = wind.at(agl, 0, p).clone(), left = agl / sink, aim = new V(-w.x * left * .55, 0, -w.z * left * .55), dx = aim.x - p.x, dz = aim.z - p.z, d = Math.hypot(dx, dz);
+      const agl = p.y - surf(p.x, p.z); if (agl < 75) break; const w = wind.at(agl, 0, p).clone(), left = agl / sink, aim = new V(-w.x * left * .55, 0, -w.z * left * .55), g = goal ? goal(t + left, T) : T, dx = aim.x + g.x - p.x, dz = aim.z + g.z - p.z, d = Math.hypot(dx, dz);
       const spare = agl / sink * hx - d; let tr; if (spare > 260 && d < 420) tr = sgn * .2; else { let e = Math.atan2(dx, dz) - h; e = Math.atan2(Math.sin(e), Math.cos(e)); tr = clamp(e * .5, -.24, .24) + Math.sin(t * .23 + seed) * .06; }
-      h += tr * dt; const v = new V(Math.sin(h) * hx + w.x, -sink, Math.cos(h) * hx + w.z); p.addScaledVector(v, dt); t += dt; if (t - last > 13 && t > 7) { last = t; const n = this.list.length; if (n < 14) this.add(p.clone(), v.normalize(), 11, n % 4 === 3 ? 'gold' : 'can'); }
+      h += tr * dt; const v = new V(Math.sin(h) * hx + w.x, (wind.lift ? wind.lift.at(p) : 0) - sink, Math.cos(h) * hx + w.z); p.addScaledVector(v, dt); t += dt; if (t - last > 13 && t > 7) { last = t; const n = this.list.length; if (n < 14) this.add(p.clone(), v.normalize(), 11, n % 4 === 3 ? 'gold' : 'can'); }
     }
     wind.turb = turb;
   }
@@ -70,9 +70,12 @@ export class Course {
 export const TRICK = [120, 80, 50, 25, 10];
 export class Score {
   constructor() { this.reset(); }
-  reset() { Object.assign(this, { p: { gates: 0, tricks: 0, team: 0, speed: 0, open: 0, prox: 0, hard: 0 }, streak: 0, ways: 0, passed: {}, gates: 0, golds: 0, kinds: {}, teamT: 0, combo: false, v: 0 }); }
+  reset() { Object.assign(this, { p: { gates: 0, tricks: 0, team: 0, speed: 0, open: 0, prox: 0, hard: 0, lift: 0, swoop: 0 }, streak: 0, up: 0, ways: 0, passed: {}, gates: 0, golds: 0, kinds: {}, teamT: 0, combo: false, v: 0 }); }
   get air() { return Object.values(this.p).reduce((a, b) => a + b, 0); }
   gate(o) { const x = (o.kind === 'hard' ? 300 : o.kind === 'gold' ? 250 : 100) + Math.min(this.streak, 6) * 25; this.streak++; this.gates++; if (o.kind === 'gold') this.golds++; this.p.gates += x; return x; }
+  // circling in rising air, and skimming the ground at speed under the fast canopy
+  lift(dt, w) { if (w < 1.5 || this.p.lift >= 500) return 0; const a = Math.floor(this.p.lift / 100); this.p.lift = Math.min(500, this.p.lift + dt * 11); this.up += dt; return Math.floor(this.p.lift / 100) > a ? 100 : 0; }
+  swoop(m) { this.p.swoop = Math.min(800, this.p.swoop + m * 7); }
   way(kind, pts) { this.ways++; this.passed[kind] = (this.passed[kind] || 0) + 1; this.p.hard += pts; return pts; }
   trick(k) { const n = this.kinds[k] = (this.kinds[k] || 0) + 1; let x = TRICK[Math.min(n, TRICK.length) - 1]; const cap = 700 - this.p.tricks; x = Math.max(0, Math.min(x, cap)); this.p.tricks += x; let combo = 0; if (!this.combo && Object.keys(this.kinds).length === 4) { this.combo = true; combo = 200; this.p.tricks += combo; } return [x, combo]; }
   team(dt, n) { this.teamT += dt; const b = this.p.team; this.p.team = Math.min(900, b + dt * 14 * (n - 1)); return Math.floor(this.p.team / 100) > Math.floor(b / 100); }
