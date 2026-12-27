@@ -41,6 +41,6 @@ export const slotOf = (i, who, n) => (who + i) % n; // everybody moves on with e
 export const HOLD = 1.1, BREAK = 1400, figPts = (sec) => Math.round(clamp(420 - 26 * sec, 160, 400) / 10) * 10;
 
 // ---- rescue ----
-export const LATE = 4, REACH = 3.2, SOFT = 11; // the others jump this much later; how near and how slow a catch must be
+export const LATE = 3, REACH = 3.2, SOFT = 11; // the others jump this much later; how near and how slow a catch must be
 export const victim = (run, n) => (n > 1 ? ((run | 0) % n + n) % n : -1);
 export const catchPts = (agl) => Math.round((700 + 1300 * clamp((agl - 600) / 2400, 0, 1)) / 10) * 10;

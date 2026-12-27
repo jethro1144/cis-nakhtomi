@@ -61,7 +61,7 @@ export class Play {
     }
     const q = this.vict(); if (this.took || !q || !q.live) return false; const other = coop.real.find((x) => x.st?.gm && x.st.gm[0] === this.vo + 1); if (other) { if (!this.by) { this.by = other.info.name; this.h.say(this.by + ' პირველი დაეწია', 3); } return false; } if (q.st.c || q.st.ph !== 'fly') { if (!this.lost) { this.lost = 1; this.h.say(q.info.name + ' ვერ დაიჭირე: სათადარიგო გაიხსნა', 3, 1); } return false; }
     const u = at(q).clone().sub(J.pos), d = u.length(), rel = J.vel.clone().sub(q.st.v).length(); this.dist = d; this.rel = rel; { // the friend is the frame: W glides the way you look, S takes the speed of the friend, Shift dives
-      const r = J.vel.clone().sub(q.st.v), f = dir(J.heading), W = Math.max(0, inp.pitch), S = Math.max(0, -inp.pitch), on = sstep(.6, 2.5, J.t), k = Math.exp(-dt * on * (S ? 1.9 : .5)); r.x *= k; r.z *= k; if (!inp.dive) r.addScaledVector(f, dt * on * W * 13); const h = Math.hypot(r.x, r.z), top = lerp(24, 9, sstep(70, 12, d)); if (on > .9 && h > top) { const c = damp(h, top, 3, dt) / h; r.x *= c; r.z *= c; }
+      const r = J.vel.clone().sub(q.st.v), f = dir(J.heading), W = Math.max(0, inp.pitch), S = Math.max(0, -inp.pitch), on = sstep(.6, 2.5, J.t), k = Math.exp(-dt * on * (S ? 1.9 : .5)); r.x *= k; r.z *= k; if (!inp.dive) r.addScaledVector(f, dt * on * W * 15); const h = Math.hypot(r.x, r.z), top = lerp(28, 9, sstep(70, 12, d)); if (on > .9 && h > top) { const c = damp(h, top, 3, dt) / h; r.x *= c; r.z *= c; }
       if (S) r.y = damp(r.y, clamp(u.y * .9, -4, 7), 1.7 * on, dt); else if (!inp.dive && Math.abs(u.y) < 30) r.y = damp(r.y, clamp(u.y * .5, -5, 5), .8 * on, dt); J.vel.copy(q.st.v).add(r); if (inp.pitch > 0) inp.pitch *= .3;
     } if (keys.has('KeyG')) {
       if (d < REACH && rel < SOFT) { this.took = this.vo + 1; this.at = J.pos.y - this.h.groundY(); this.h.area(14.5); this.caught(this.at, 'დაიჭირე!'); this.h.say(q.info.name + ' ხელში გყავს! გახსენი 950 მეტრზე', 4, 1); }
@@ -88,7 +88,8 @@ export class Play {
   // avalanche: the first player in the list drives it, the others follow
   aval(dt, J, fly) {
     const { coop, ter } = this.h, f = this.f, up = coop.real.filter((m) => m.live && m.fresh && m.st.ph === 'fly' && m.st.gm), boss = up.sort((a, b) => a.order - b.order)[0], me = -J.pos.z, wing = fly && J.mode === 'wing'; if (boss && (!fly || boss.order < coop.order)) { const e = boss.st.gm[1] - boss.st.gm[2] * boss.age(); f.s = Math.abs(f.s - e) > 60 ? e : damp(f.s, e, 5, dt) - boss.st.gm[2] * dt; f.v = boss.st.gm[2]; }
-    else { let g = 1e4; if (wing) g = f.s - me; for (const m of up) if (!m.st.c) g = Math.min(g, f.s + m.hero.group.position.z); f.v = pace(g > 9e3 ? 260 : g, J.t, f.s); f.s -= f.v * dt; }
+    else { let g = 1e4; for (const d of [wing ? f.s - me : 1e4, ...up.map((m) => (m.st.c ? 1e4 : f.s + m.hero.group.position.z))]) if (d > -25) g = Math.min(g, d); // whoever it has already passed no longer holds it back
+      f.v = pace(g > 9e3 ? 260 : g, J.t, f.s); f.s -= f.v * dt; }
     this.av.update(dt, f.s, f.v, me, this.h.quality()); const gap = this.gap = f.s - me, agl = J.pos.y - ter.surface(J.pos.x, J.pos.z); this.high = J.t > 22 && agl > 170; if (fly && !this.out && f.v > 0) {
       if (gap < CAUGHT && agl < 170) { this.out = 1; this.h.caught(); this.pow = 1; f.s = me - 28; f.v = Math.max(f.v, 45); return; } if (J.t > 7 && !this.safe) { const p = this.h.score.p, a = Math.floor(p.mode / 250); p.mode = Math.min(2500, p.mode + edge(gap) * dt * (wing ? 1 - sstep(90, 170, agl) : 0)); if (Math.floor(p.mode / 250) > a) this.h.toast(stuff(this.h.set.place).n + ' ახლოს', 250); }
       if (J.mode === 'canopy' && !this.safe) { this.safe = 1; this.h.score.p.mode += SAFE; this.h.toast('გადარჩი', SAFE); }
@@ -133,6 +134,8 @@ export class Play {
   tags() { if (this.m === 'race' && !this.fin && this.gate && this.h.phase() === 'fly' && this.gate.distanceTo(this.h.J.pos) < 1500) return [[this.gate, 'ფინიში ' + Math.round(this.gate.distanceTo(this.h.J.pos)) + ' მ', 'gold']]; if (this.m === 'form' && !this.brk && this.idx >= 0 && this.d > 1.6 && this.h.phase() === 'fly' && this.h.J.mode === 'free') { const L = this.crew(), i = L.findIndex((x) => x.me); if (i >= 0 && L.length > 1) return [[this.slot(i, L.length).p, 'შენი ადგილი', 'gold']]; } return []; }
   // the table on the left: rows with a text instead of points, or null for the usual one
   league() { if (this.m !== 'race') return this.m === 'free' ? null : this.solo ? [] : null; const L = this.rows(), f = L[0]; return L.map((x, i) => ({ n: x.n, me: x.me, s: 100 - i, v: x.out ? 'გავიდა' : x.t ? mt(x.t) : i === 0 ? 'ლიდერი' : f.t ? '−' + Math.round(Math.max(0, x.s - FINISH)) + ' მ' : '−' + Math.round(x.s - f.s) + ' მ' })); }
+  // carried under the canopy of the friend: how far it is open
+  get ride() { return this.got?.st?.c ? sstep(.2, 1, this.got.st.c[1]) : 0; }
   // form: the camera looks along the fixed direction of the group
   get view() { return this.m === 'form' && this.b && !this.brk && this.h.J.mode === 'free' && this.h.phase() === 'fly' ? this.b.h : null; }
   // ---- result: {head, list: [[name, value, me]], rows: [[label, value]]} ----
