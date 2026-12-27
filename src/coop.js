@@ -98,7 +98,7 @@ export class Coop {
       if (p.presence.r) { const rr = JSON.stringify(p.presence.r); if (rr !== m.rawR) { m.rawR = rr; this.h.records(p.presence.r); } }
     });
     for (const id of [...this.mates.keys()]) if (!ids.has(id)) this.drop(id);
-    if (this.mates.size) { if (this.cnt !== this.mates.size) { this.cnt = this.mates.size; this.h.changed(); } this.setS('paired'); } else { this.cnt = 0; if (!(this.p2p && ['full', 'error'].includes(this.status))) this.setS('waiting'); }
+    if (this.mates.size) { if (this.cnt !== this.mates.size) { this.cnt = this.mates.size; this.h.changed(); } this.setS('paired'); } else { this.cnt = 0; if (!(this.p2p && ['full', 'error', 'blocked'].includes(this.status))) this.setS('waiting'); }
   }
   readInfo(m, i) {
     const g = Array.isArray(i.g) ? i.g : []; m.info = { name: cleanName(i.n) || 'მოთამაშე ' + (m.order + 1), g: GEAR.map((_, k) => (/^#[0-9a-f]{6}$/i.test(g[k]) ? g[k] : '#f06a1a')), pat: num(i.pat, 0, PATS.length - 1) | 0, cs: Object.hasOwn(CANS, i.cs) ? i.cs : 'std', sm: Array.isArray(i.sm) ? num(i.sm[0], 0, 3) | 0 : 0, smc: Array.isArray(i.sm) && /^#[0-9a-f]{6}$/i.test(i.sm[1]) ? i.sm[1] : '#d3261c' }; m.paint();

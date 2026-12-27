@@ -523,6 +523,7 @@ G დაიჭირე = hold G
 {} გავიდა. = {} left.
 გაუგზავნე ეს ბმული მეგობრებს, ოთხ ადამიანამდე. ვინც გახსნის, თავისით შემოგიერთდება. = Send this link to up to four friends. Whoever opens it joins you automatically.
 კავშირი ვერ დამყარდა, თავიდან ვცდი… = Could not connect, trying again…
+თქვენი ქსელები ერთმანეთს პირდაპირ ვერ უკავშირდება. ერთ-ერთმა სცადოს სხვა ინტერნეტი, მაგალითად ტელეფონის, და გამორთოს VPN. = Your networks cannot reach each other directly. One of you should try another internet connection, for example a phone's, and turn off any VPN.
 კავშირი მიუწვდომელია. ყველა მოთამაშე Claude-ის ანგარიშით უნდა იყოს შესული, მეგობრები კი ამ გვერდზე ელფოსტით მოწვეული. = No connection. Every player must be signed in with a Claude account and friends must be invited to this page by e-mail.
 მუშაობს მხოლოდ ონლაინ გვერდზე, არა ჩამოტვირთულ ფაილში. = Works only on the online page, not in a downloaded file.
 ვუკავშირდები… = Connecting…
