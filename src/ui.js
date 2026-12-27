@@ -1,4 +1,5 @@
 import { who } from './score.js';
+import { tr } from './i18n.js';
 import { LIC, MISSIONS } from './career.js';
 import { SMOKES } from './smoke.js';
 import { GAMES } from './modes.js';
@@ -73,7 +74,7 @@ export class UI {
   modeEnd(r) { const B = this.el.rG; B.hidden = !r; if (!r) return; B.className = r.ok ? 'ok' : ''; B.firstElementChild.textContent = r.head; B.lastElementChild.replaceChildren(...r.list.map((x, i) => strip(i + 1, x[0], x[1], { me: x[2] }))); }
   // the big name and the line of facts on the first screen
   head() {
-    const s = this.set, E = this.el, wg = isWing(s.place), p = PLACES[s.place]; if (E.pname.textContent !== p.n) { E.pname.textContent = p.n; const b = E.places.children[s.place]; E.places.scrollTo?.({ left: b.offsetLeft - E.places.clientWidth / 2 + 80 }); }
+    const s = this.set, E = this.el, wg = isWing(s.place), p = PLACES[s.place]; if (this.shown !== p.n) { this.shown = p.n; E.pname.textContent = p.n; const b = E.places.children[s.place]; E.places.scrollTo?.({ left: b.offsetLeft - E.places.clientWidth / 2 + 80 }); }
     E.set.innerHTML = [wg ? (s.start === 'heli' ? 'ვერტმფრენიდან' : 'კლდიდან') : num(s.alt) + ' მ', hm(s.time), WEATHER[s.weather].n].map((x) => `<span>${x}</span>`).join('') + '<u>შეცვლა</u>';
   }
   mode(m) { document.body.dataset.m = m; if (m !== 'menu') this.tab(null); }
@@ -98,7 +99,7 @@ export class UI {
     const E = this.el, s = c.status, n = c.real.map((m) => m.info?.name).filter(Boolean).join(', '), other = c.others ? ` ამ გვერდზე ახლა კიდევ ${c.others} ადამიანია.` : ''; if (document.activeElement !== E.coopName) E.coopName.value = c.name;
     E.coopLk.hidden = !c.link || s === 'full' || c.real.length >= 4; if (E.coopLn.value !== c.link) E.coopLn.value = c.link; E.coopTx.textContent = (c.p2p && { off: 'დააჭირე ღილაკს და მეგობრებს ბმული გაუგზავნე. ანგარიში არავის სჭირდება.', waiting: (c.gone ? `${c.gone} გავიდა. ` : '') + 'გაუგზავნე ეს ბმული მეგობრებს, ოთხ ადამიანამდე. ვინც გახსნის, თავისით შემოგიერთდება.', error: 'კავშირი ვერ დამყარდა, თავიდან ვცდი…' }[s]) || { none: window.claude?.use ? 'კავშირი მიუწვდომელია. ყველა მოთამაშე Claude-ის ანგარიშით უნდა იყოს შესული, მეგობრები კი ამ გვერდზე ელფოსტით მოწვეული.' : 'მუშაობს მხოლოდ ონლაინ გვერდზე, არა ჩამოტვირთულ ფაილში.', connecting: 'ვუკავშირდები…', off: 'ყველამ დააჭირეთ ამ ღილაკს და ერთი თვითმფრინავიდან გადახტებით.' + other, joining: 'ვერთდები…', waiting: (c.gone ? `${c.gone} გავიდა. ` : '') + 'ველოდები სხვა მოთამაშეებს.' + other, full: 'ხუთი მოთამაშე უკვე თამაშობს. ადგილი როცა გათავისუფლდება, თავისით შეხვალ.', paired: `შენთან ერთად: ${n}. ადგილი, ამინდი და დრო საერთოა. როცა ერთ-ერთი დაწყების ღილაკს დააჭერს, ყველა აჰყვება, და ერთად გადახტებით.`, error: 'შეერთება ვერ მოხერხდა. სცადე კიდევ ერთხელ.' }[s];
     E.coopGo.textContent = c.on ? 'მარტო თამაში' : 'ერთად თამაში'; E.coopGo.disabled = ['none', 'connecting', 'joining'].includes(s); E.coopGo.setAttribute('aria-pressed', c.on); E.coopBox.dataset.s = s;
-    const P = E.pair; P.hidden = !(c.paired && phase === 'done'); { const cl = [{ n: c.name || 'შენ', c: this.set.suit }, ...c.real.filter((m) => m.info).map((m) => ({ n: m.info.name, c: m.info.g[0] }))], lum = (h) => [1, 3, 5].reduce((a, i, j) => a + parseInt(h.slice(i, i + 2), 16) * [.3, .59, .11][j], 0); E.avs.replaceChildren(...cl.map((x) => { const i = document.createElement('i'); i.textContent = [...x.n][0]; i.style.background = x.c; i.style.color = lum(x.c) > 140 ? '#111' : '#fff'; return i; })); E.invT.textContent = c.paired ? `${cl.length} მოთამაშე ერთად` : c.on ? { full: 'ადგილი არ არის', error: 'კავშირი არ არის' }[s] || 'ველოდები მეგობრებს' : 'მოიწვიე მეგობარი'; }
+    const P = E.pair; P.hidden = !(c.paired && phase === 'done'); { const cl = [{ n: c.name || tr('შენ'), c: this.set.suit }, ...c.real.filter((m) => m.info).map((m) => ({ n: m.info.name, c: m.info.g[0] }))], lum = (h) => [1, 3, 5].reduce((a, i, j) => a + parseInt(h.slice(i, i + 2), 16) * [.3, .59, .11][j], 0); E.avs.replaceChildren(...cl.map((x) => { const i = document.createElement('i'); i.textContent = [...x.n][0]; i.style.background = x.c; i.style.color = lum(x.c) > 140 ? '#111' : '#fff'; return i; })); E.invT.textContent = c.paired ? `${cl.length} მოთამაშე ერთად` : c.on ? { full: 'ადგილი არ არის', error: 'კავშირი არ არის' }[s] || 'ველოდები მეგობრებს' : 'მოიწვიე მეგობარი'; }
     if (!P.hidden) { const all = [{ n: c.name || 'შენ', s: mine, me: 1 }, ...c.real.filter((m) => m.info).map((m) => ({ n: m.info.name, s: m.sc }))].sort((a, b) => b.s - a.s); P.replaceChildren(...all.map((x, i) => strip(i + 1, x.n, x.s < 0 ? 'ჰაერშია' : num(x.s), x))); }
   }
   // labels pinned to points of the world: [position, text, class]
