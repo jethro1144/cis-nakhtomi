@@ -17,14 +17,18 @@ export const PLACES = [
   { n: 'უდაბნო', d: 'ქვიშის დიუნები, კლდის კუნძულები და ოაზისი', st: 3, sn: 0, top: 1300 },
   { n: 'არქტიკა', d: 'ყინულოვანი ზღვა, აისბერგები და თეთრი მთები', st: 0, sn: 2600, top: 2900 },
   { n: 'ვულკანი', d: 'მარტოსული კონუსი კრატერით, ტბები და ტყე', st: 0, sn: -350, top: 4300 },
-  { n: 'ალპური ხეობა', d: 'მაღალი კლდეები, თოვლი და მწვანე მდელო ბოლოში', st: 0, sn: -100, top: 5400, w: { a: 215, la: 225, pa: .4, b: 150, lb: 980, pb: 1.9, hw: 135, steep: 230, slope: .36, lip: 190, lz: 640, H: 720, pil: 0, step: 0, sea: 0, mt: 900 } },
-  { n: 'ქვის სვეტები', d: 'ნისლიანი ტროპიკული ტყე და ასობით კლდის სვეტი', st: 1, sn: 0, top: 4000, w: { a: 170, la: 250, pa: 2.2, b: 180, lb: 1100, pb: .2, hw: 270, steep: 150, slope: .36, lip: 170, lz: 330, H: 560, pil: 1, step: 0, sea: 0, mt: 420 } },
-  { n: 'წითელი ხეობა', d: 'ყველაზე ვიწრო და დაკლაკნილი, ყველაზე რთული', st: 2, sn: 0, top: 4300, w: { a: 230, la: 195, pa: 1.1, b: 130, lb: 830, pb: 3.4, hw: 82, steep: 170, slope: .36, lip: 190, lz: 820, H: 470, pil: 0, step: 1, sea: 0, mt: 260 } },
-  { n: 'ფიორდი', d: 'კლდიდან პირდაპირ ზღვის პირას', st: 0, sn: 850, top: 4400, w: { a: 230, la: 285, pa: 3.1, b: 190, lb: 1250, pb: .9, hw: 175, steep: 210, slope: .36, lip: 200, lz: 11, H: 640, pil: 0, step: 0, sea: 1, mt: 800 } },
+  { n: 'ალპური ხეობა', d: 'მაღალი კლდეები, თოვლი და მწვანე მდელო ბოლოში', st: 0, sn: -100, top: 5400, w: { a: 215, la: 225, pa: .4, b: 150, lb: 980, pb: 1.9, hw: 135, steep: 230, slope: .36, lip: 190, lz: 640, H: 720, pil: 0, step: 0, sea: 0, mt: 900, sp: [[3380, 700, 175, 62], [1440, 640, 165, -56]], hr: [['arch', 2815], ['bridge', 2300, { h: 84 }], ['arch', 3730, { hard: 1 }], ['bridge', 1760, { hard: 1, h: 58 }], ['bridge', 1080, { h: 74 }]] } },
+  { n: 'ქვის სვეტები', d: 'ნისლიანი ტროპიკული ტყე და ასობით კლდის სვეტი', st: 1, sn: 0, top: 4000, w: { a: 170, la: 250, pa: 2.2, b: 180, lb: 1100, pb: .2, hw: 270, steep: 150, slope: .36, lip: 170, lz: 330, H: 560, pil: 1, step: 0, sea: 0, mt: 420, hr: [['arch', 3225], ['bridge', 2700, { h: 96 }], ['arch', 2200], ['bridge', 1480, { h: 82 }]] } },
+  { n: 'წითელი ხეობა', d: 'ყველაზე ვიწრო და დაკლაკნილი, ყველაზე რთული', st: 2, sn: 0, top: 4300, w: { a: 230, la: 195, pa: 1.1, b: 130, lb: 830, pb: 3.4, hw: 82, steep: 170, slope: .36, lip: 190, lz: 820, H: 470, pil: 0, step: 1, sea: 0, mt: 260, sp: [[3300, 640, 146, -56], [1480, 620, 146, 58]], hr: [['arch', 2815], ['arch', 2405], ['arch', 3620, { hard: 1 }], ['arch', 1790, { hard: 1 }], ['bridge', 1180, { h: 72 }]] } },
+  { n: 'ფიორდი', d: 'კლდიდან პირდაპირ ზღვის პირას', st: 0, sn: 850, top: 4400, w: { a: 230, la: 285, pa: 3.1, b: 190, lb: 1250, pb: .9, hw: 175, steep: 210, slope: .36, lip: 200, lz: 11, H: 640, pil: 0, step: 0, sea: 1, mt: 800, sp: [[3350, 740, 205, 64]], hr: [['arch', 2610], ['bridge', 2100, { h: 88 }], ['arch', 3720, { hard: 1 }], ['bridge', 1380, { h: 76 }]] } },
 ];
 export const EXIT_S = 5300; // where the exit cliff stands along the valley
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const midX = (w, z) => ss(-450, -1300, z) * ss(-5330, -4600, z) * (w.a * Math.sin(z / w.la + w.pa + .9 * Math.sin(z / (w.la * 3.7))) + w.b * Math.sin(z / w.lb + w.pb)); // same curve as cx() in terrain.js
+// Forks (w.sp = [[from s, length, half width, narrow lane], …]): the valley opens to the half width and an island of rock leaves a narrow lane,
+// on the negative side when its width is positive, and a wide one. The same shape is cut into the height field by valley() in terrain.js.
+export const fork = (w, s) => { for (const q of w.sp || []) { const u = (s - q[0]) / q[1]; if (u > 0 && u < 1) return { k: Math.sin(Math.PI * u) ** .6, hw: q[2], nw: Math.abs(q[3]), sg: Math.sign(q[3]) }; } return null; };
+export const laneX = (w, s, hard) => { const m = midX(w, -s), f = fork(w, s); if (!f) return m; const cv = (midX(w, 4 - s) - midX(w, -4 - s)) / 8, isl = .28 * f.hw, o = hard ? f.nw / 2 - f.hw : (f.nw + 2 * isl) / 2; return m + f.sg * o * f.k * Math.sqrt(1 + cv * cv); };
 export const isWing = (i) => !!PLACES[i]?.w;
 export const TIMES = [['გარიჟრაჟი', 5.55], ['დღე', 14.2], ['მზის ჩასვლა', 18.35], ['ღამე', 23.6]];
 export const SW = ['#d3261c', '#f06a1a', '#f3c11c', '#7fb52a', '#0f8a4b', '#0fa3a3', '#1f6fe0', '#16254f', '#6c35b8', '#e0418f', '#f2f1ec', '#8b9094', '#15181b'];

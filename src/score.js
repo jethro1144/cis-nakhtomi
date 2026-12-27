@@ -4,13 +4,13 @@ import { COMMON, LIGHT } from './glsl.js';
 import { S, pick } from './shared.js';
 import { rng, clamp, sstep } from './lib.js';
 import { MASS, density } from './physics.js';
-import { isWing, midX, EXIT_S } from './data.js';
+import { isWing, midX, laneX, fork, EXIT_S } from './data.js';
 
 const V = THREE.Vector3;
 export class Course {
   constructor(near, far) {
     this.near = near; this.far = far; this.list = []; this.geo = new THREE.TorusGeometry(1, .03, 14, 72); this.in = new THREE.TorusGeometry(.93, .008, 8, 72);
-    this.pool = Array.from({ length: 22 }, () => {
+    this.pool = Array.from({ length: 30 }, () => {
       const u = { ...pick('uKeyDir', 'uKeyLow', 'uKeyHigh', 'tAmb', 'uOver', 'uFlash', 'uTime', 'uNight'), uC: { value: new THREE.Color() }, uHit: { value: 0 }, uNext: { value: 0 } };
       const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: u, toneMapped: false, vertexShader: 'out vec3 vN,vP,vO;void main(){vO=position;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}',
         fragmentShader: `in vec3 vN,vP,vO;out vec4 o;uniform vec3 uC;uniform float uHit,uNext,uTime,uNight;${COMMON}${LIGHT}
@@ -20,8 +20,8 @@ export class Course {
       const g = new THREE.Group(); g.add(new THREE.Mesh(this.geo, m), new THREE.Mesh(this.in, m)); g.children.forEach((x) => { x.frustumCulled = false; }); g.visible = false; g.u = u; return g;
     });
   }
-  clear() { this.list = []; this.i = 0; this.pool.forEach((g) => { g.visible = false; g.removeFromParent(); }); }
-  add(pos, n, R, kind) { const g = this.pool[this.list.length]; if (!g) return; g.position.copy(pos); g.quaternion.setFromUnitVectors(new V(0, 0, 1), n); g.scale.setScalar(R); g.u.uHit.value = 0; g.u.uC.value.set(kind === 'gold' ? 0xf2a900 : kind === 'can' ? 0x18a0d8 : 0xff4a1c); g.visible = true; this.near.add(g); this.list.push({ g, pos: pos.clone(), n: n.clone(), R, kind, st: 0, t: 0, side: null }); }
+  clear() { this.w = null; this.list = []; this.i = 0; this.pool.forEach((g) => { g.visible = false; g.removeFromParent(); }); }
+  add(pos, n, R, kind) { const g = this.pool[this.list.length]; if (!g) return; g.position.copy(pos); g.quaternion.setFromUnitVectors(new V(0, 0, 1), n); g.scale.setScalar(R); g.u.uHit.value = 0; g.u.uC.value.set(kind === 'gold' ? 0xf2a900 : kind === 'can' ? 0x18a0d8 : kind === 'hard' ? 0xc02ce0 : 0xff4a1c); g.visible = true; this.near.add(g); this.list.push({ g, pos: pos.clone(), n: n.clone(), R, kind, st: 0, t: 0, side: null }); }
   // hoops along the neutral fall line, each shifted by what a tracking body can cover
   freefall(wind, p0, v0, surf, seed, from = 420, step = 340) {
     this.clear(); const r = rng(seed), p = p0.clone(), v = v0.clone(), off = new V(), dt = .05, turb = wind.turb; wind.turb = 0; let next = p.y - from, a = r() * 6.283, i = 0;
@@ -33,12 +33,14 @@ export class Course {
   }
   // hoops down the valley of a wingsuit map: through every bend, sinking quickly to treetop height and staying there
   wing(w, surf, y0, seed) {
-    this.clear(); const r = rng(seed + 5), P = [], clear = (x, z, R) => { let h = -1e9; for (let i = 0; i < 13; i++) { const a = i * .5236, q = i ? R : 0; h = Math.max(h, surf(x + Math.cos(a) * q, z + Math.sin(a) * q)); } return h; }; let wob = r() * 6.28, y = y0 - 480, px = 0, ps = EXIT_S - 640;
+    this.clear(); this.w = w; const r = rng(seed + 5), P = [], clear = (x, z, R) => { let h = -1e9; for (let i = 0; i < 13; i++) { const a = i * .5236, q = i ? R : 0; h = Math.max(h, surf(x + Math.cos(a) * q, z + Math.sin(a) * q)); } return h; }; let wob = r() * 6.28, y = y0 - 480, px = 0, ps = EXIT_S - 640;
     for (let s = ps; s > 740; s -= 205) {
-      wob += 1.1 + r(); const m = midX(w, -s), off = Math.sin(wob) * (w.hw > 150 ? 22 : 9); let x = m + off, g = clear(x, -s, 20); const g0 = clear(m, -s, 20); if (g > g0 + 14) { x = m; g = g0; }
+      wob += 1.1 + r(); const m = laneX(w, s), calm = (w.hr || []).some((q) => Math.abs(q[1] - s) < 130) || m !== midX(w, -s), off = calm ? 0 : Math.sin(wob) * (w.hw > 150 ? 22 : 9); let x = m + off, g = clear(x, -s, 20); const g0 = clear(m, -s, 20); if (g > g0 + 14) { x = m; g = g0; }
       const L = P.length ? Math.hypot(x - px, ps - s) : 0, t = sstep(3400, 4600, s), want = g + 40 + 235 * t; y = Math.max(g + 31, Math.min(y - .16 * L, Math.max(want, y - .58 * L))); px = x; ps = s; P.push(new V(x, y, -s));
     }
-    P.forEach((p, i) => { const b = P[Math.min(i + 1, P.length - 1)], a = P[Math.max(0, i - 1)], n = new V((midX(w, p.z + 6) - midX(w, p.z - 6)) / 12, 0, 1).normalize(), gold = i % 4 === 3; n.y = (b.y - a.y) / Math.max(1, Math.hypot(b.x - a.x, b.z - a.z)); this.add(p, n.normalize(), gold ? 10 : 15, gold ? 'gold' : 'ff'); this.list.at(-1).low = 80; });
+    P.forEach((p, i) => { const b = P[Math.min(i + 1, P.length - 1)], a = P[Math.max(0, i - 1)], n = new V((laneX(w, -p.z - 6) - laneX(w, -p.z + 6)) / 12, 0, 1).normalize(), gold = i % 4 === 3; n.y = (b.y - a.y) / Math.max(1, Math.hypot(b.x - a.x, b.z - a.z)); this.add(p, n.normalize(), gold ? 10 : 15, gold ? 'gold' : 'ff'); this.list.at(-1).low = 80; });
+    // the narrow lane of every fork has its own hoops; nobody has to take them
+    for (const q of w.sp || []) for (const u of [.74, .5, .26]) { const s = q[0] + q[1] * u, x = laneX(w, s, 1), n = new V((laneX(w, s - 6, 1) - laneX(w, s + 6, 1)) / 12, -.2, 1).normalize(); this.add(new V(x, clear(x, -s, 9) + 34, -s), n, 10, 'hard'); Object.assign(this.list.at(-1), { low: 80, opt: 1 }); }
   }
   // hoops along a flyable approach from the opening point to the target
   canopy(wind, p0, heading, surf, seed) {
@@ -52,22 +54,26 @@ export class Course {
   }
   // returns 'hit'/'miss' events for the next hoop
   update(dt, t, pos, cam) {
+    // a hoop of the wide lane is not a miss for somebody who is in the narrow one
+    const w = this.w, away = (o) => !o.opt && w?.sp && fork(w, -o.pos.z) && Math.abs(pos.x - laneX(w, -pos.z, 1)) < Math.abs(pos.x - laneX(w, -pos.z)) ? 1 : 0;
     const out = []; this.list.forEach((o, i) => {
-      if (o.st === 0) { const d = pos.clone().sub(o.pos), k = d.dot(o.n), rad = Math.sqrt(Math.max(0, d.lengthSq() - k * k)); if (o.side !== null && o.side < 0 && k >= 0) { if (rad < o.R + .8) { o.st = 1; out.push({ hit: o, i }); } else { o.st = 2; out.push({ miss: o, i }); } } else if (k > 30 || pos.y < o.pos.y - (o.low || 45)) { o.st = 2; out.push({ miss: o, i }); } o.side = k; }
+      if (o.st === 0) { const d = pos.clone().sub(o.pos), k = d.dot(o.n), rad = Math.sqrt(Math.max(0, d.lengthSq() - k * k)); if (o.side !== null && o.side < 0 && k >= 0) { if (rad < o.R + .8) { o.st = 1; out.push({ hit: o, i }); } else { o.st = 2; o.skip = away(o); out.push({ miss: o, i }); } } else if (k > 30 || pos.y < o.pos.y - (o.low || 45)) { o.st = 2; o.skip = away(o); out.push({ miss: o, i }); } o.side = k; }
       if (o.st) o.t += dt; const nx = this.next() === o; o.g.u.uNext.value = nx ? 1 : 0; if (o.st === 1) { o.g.u.uHit.value = 1; o.g.scale.setScalar(o.R * (1 + o.t * .8)); } if (o.t > .55 && o.g.visible) o.g.visible = false;
       const sc = o.pos.distanceTo(cam) < 330 ? this.near : this.far; if (o.g.parent !== sc) sc.add(o.g);
     }); return out;
   }
-  next() { return this.list.find((o) => o.st === 0); }
+  next() { return this.list.find((o) => o.st === 0 && !o.opt); }
+  get main() { return this.list.filter((o) => !o.opt && !o.skip); }
 }
 
 // ---- points ----
 export const TRICK = [120, 80, 50, 25, 10];
 export class Score {
   constructor() { this.reset(); }
-  reset() { Object.assign(this, { p: { gates: 0, tricks: 0, team: 0, speed: 0, open: 0, prox: 0 }, streak: 0, gates: 0, golds: 0, kinds: {}, teamT: 0, combo: false, v: 0 }); }
+  reset() { Object.assign(this, { p: { gates: 0, tricks: 0, team: 0, speed: 0, open: 0, prox: 0, hard: 0 }, streak: 0, ways: 0, passed: {}, gates: 0, golds: 0, kinds: {}, teamT: 0, combo: false, v: 0 }); }
   get air() { return Object.values(this.p).reduce((a, b) => a + b, 0); }
-  gate(o) { const x = (o.kind === 'gold' ? 250 : 100) + Math.min(this.streak, 6) * 25; this.streak++; this.gates++; if (o.kind === 'gold') this.golds++; this.p.gates += x; return x; }
+  gate(o) { const x = (o.kind === 'hard' ? 300 : o.kind === 'gold' ? 250 : 100) + Math.min(this.streak, 6) * 25; this.streak++; this.gates++; if (o.kind === 'gold') this.golds++; this.p.gates += x; return x; }
+  way(kind, pts) { this.ways++; this.passed[kind] = (this.passed[kind] || 0) + 1; this.p.hard += pts; return pts; }
   trick(k) { const n = this.kinds[k] = (this.kinds[k] || 0) + 1; let x = TRICK[Math.min(n, TRICK.length) - 1]; const cap = 700 - this.p.tricks; x = Math.max(0, Math.min(x, cap)); this.p.tricks += x; let combo = 0; if (!this.combo && Object.keys(this.kinds).length === 4) { this.combo = true; combo = 200; this.p.tricks += combo; } return [x, combo]; }
   team(dt, n) { this.teamT += dt; const b = this.p.team; this.p.team = Math.min(900, b + dt * 14 * (n - 1)); return Math.floor(this.p.team / 100) > Math.floor(b / 100); }
   dive(v) { const l = v > 80 ? 2 : v > 68 ? 1 : 0; if (l <= this.v) return 0; const x = (l === 2 ? 350 : 150) - this.p.speed; this.v = l; this.p.speed += x; return x; }

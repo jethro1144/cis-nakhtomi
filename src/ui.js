@@ -94,6 +94,7 @@ export class UI {
   }
   points(n) { const e = this.el.pts; if (this._p === n) return; this._p = n; e.hidden = n < 0; if (n < 0) this.el.toasts.replaceChildren(); else this.el.ptsV.textContent = num(n); }
   near(d, r) { const e = this.el.ptsP, s = d < 200 ? `რელიეფამდე ${Math.round(d)} მ` + (r ? `, +${Math.round(r)}/წმ` : '') : ''; if (this._nr === s) return; this._nr = s; e.hidden = !s; e.textContent = s; e.classList.toggle('hot', !!r); }
+  nerve(k, on) { const e = this.el.nv, v = k < 0 ? '' : k.toFixed(2) + on; if (this._nv === v) return; this._nv = v; e.hidden = k < 0; if (k < 0) return; this.el.nvB.style.transform = `scaleX(${k})`; e.classList.toggle('full', k > .98); e.classList.toggle('on', on > .3); }
   toast(t, n) { const d = document.createElement('div'); d.textContent = t; if (n) { const b = document.createElement('b'); b.textContent = '+' + n; d.append(b); } this.el.toasts.prepend(d); while (this.el.toasts.children.length > 2) this.el.toasts.lastChild.remove(); setTimeout(() => d.remove(), 3200); }
   // record table; names may come from other players, so they go in as text
   board(book, mark) {

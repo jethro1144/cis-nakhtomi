@@ -22,7 +22,7 @@ export class Wind {
 export class Jumper {
   constructor(wind) { this.wind = wind; this.pos = new V(); this.vel = new V(); this.q = new THREE.Quaternion(); this.reset(); }
   reset() {
-    Object.assign(this, { mode: 'plane', heading: 0, yawRate: 0, pitch: 0, roll: 0, trick: null, spin: 0, flips: 0, depT: 0, line: 0, open: 0, bl: 0, br: 0, fr: 0, bank: 0, stall: 0, g: 1, gMax: 1, air: 0, dens: 1.2, t: 0, ffT: 0, canT: 0, maxV: 0, up: new V(0, 1, 0), aad: false, terminal: 0, twist: 0, ca: .5, phi: 0, gam: 0, wT: 0, wing: false });
+    Object.assign(this, { mode: 'plane', heading: 0, yawRate: 0, pitch: 0, roll: 0, trick: null, spin: 0, flips: 0, depT: 0, line: 0, open: 0, bl: 0, br: 0, fr: 0, bank: 0, stall: 0, g: 1, gMax: 1, air: 0, dens: 1.2, t: 0, ffT: 0, canT: 0, maxV: 0, up: new V(0, 1, 0), aad: false, terminal: 0, twist: 0, ca: .5, phi: 0, gam: 0, wT: 0, wing: false, nerve: 0, bst: 0 });
     this.lastA = new V(); this.airV = new V();
   }
   exit(pos, vel, heading) { this.pos.copy(pos); this.vel.copy(vel); this.heading = heading; this.mode = this.wing ? 'wing' : 'free'; this.ffT = this.wT = 0; }
@@ -56,7 +56,8 @@ export class Jumper {
       this.heading -= this.yawRate * ctl * dt; if (hv > 2) { const d = Math.atan2(va.x, va.z) - this.heading; this.heading += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - ctl) * (1 - Math.exp(-dt * 9)); }
       this.ca = damp(this.ca, inp.pitch > 0 || dive ? .15 : lerp(.5, 1.1, br), 6, dt); this.roll = -this.phi;
       if (this.trick) { const T = this.trick; T.t += dt / T.d; const k = T.s * 27 * Math.sin(Math.PI * Math.min(1, T.t)) * dt; this.pos.x += Math.cos(this.heading) * k; this.pos.z -= Math.sin(this.heading) * k; if (T.t >= 1) { this.trick = null; this.flips++; } } // a barrel roll also side-steps
-      const kd = 4.9e-4 * rho / 1.05 * (1 + (sp / 150) ** 2) * (1 + .45 * (this.yawRate / cap) ** 2 + .5 * br), nv = va.clone().multiplyScalar(1 - kd * sp * dt); nv.y -= G * dt; const s1 = nv.length();
+      const kd = 4.9e-4 * rho / 1.05 * (1 + (sp / 150) ** 2) * (1 + .45 * (this.yawRate / cap) ** 2 + .5 * br), nv = va.clone().multiplyScalar(1 - kd * sp * dt); nv.y -= G * dt; let s1 = nv.length();
+      { const on = inp.boost && this.nerve > 0 ? 1 : 0; this.bst = damp(this.bst, on, on ? 7 : 3, dt); if (on) this.nerve = Math.max(0, this.nerve - dt * .3); s1 += this.bst * 10.5 * dt; } // nerve collected near the rock turns into speed
       const cg = Math.cos(this.gam), D = new V(Math.sin(this.heading) * cg, -Math.sin(this.gam), Math.cos(this.heading) * cg); nv.lerp(D.multiplyScalar(s1), 1 - Math.exp(-dt * 16 * ctl)); nv.setLength(s1); F.copy(nv).sub(va).divideScalar(dt); F.y += G; F.multiplyScalar(MASS);
       const f = new V(Math.sin(this.heading), 0, Math.cos(this.heading)), side = new V().crossVectors(UP, f); side.addScaledVector(vh, -side.dot(vh)).normalize(); const ld = new V().crossVectors(vh, side).applyAxisAngle(vh, this.phi), roll = this.trick ? this.trick.s * this.ease(this.trick.t) * 6.2832 : 0;
       const al = lerp(1.3, .1 + .3 * this.ca, sstep(9, 34, sp)), y = vh.clone().multiplyScalar(Math.cos(al)).addScaledVector(ld, Math.sin(al)), z = vh.clone().multiplyScalar(Math.sin(al)).addScaledVector(ld, -Math.cos(al)); if (roll) z.applyAxisAngle(y, roll);
