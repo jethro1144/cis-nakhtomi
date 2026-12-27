@@ -4,7 +4,7 @@ import { COMMON, LIGHT } from './glsl.js';
 import { S, pick } from './shared.js';
 import { rng, clamp, sstep } from './lib.js';
 import { MASS, density } from './physics.js';
-import { isWing, midX, laneX, fork, EXIT_S } from './data.js';
+import { PLACES, isWing, midX, laneX, fork, EXIT_S } from './data.js';
 
 const V = THREE.Vector3;
 export class Course {
@@ -91,12 +91,12 @@ export class Score {
 export const who = (n) => n.normalize('NFKC').toLocaleLowerCase('ka').replace(/\s+/g, ' ').trim(); // two spellings of one name are one player
 const KEY = 'skydive-board', okS = (x, n) => typeof x === 'string' && x.length <= n, okN = (x, a, b) => typeof x === 'number' && isFinite(x) && x >= a && x <= b;
 // [id, name, score, place, weather, altitude, seconds, metres, hoops, players, date]
-const valid = (e) => Array.isArray(e) && e.length === 11 && okS(e[0], 14) && /^[a-z0-9]+$/.test(e[0]) && okS(e[1], 16) && okN(e[2], 0, 30000) && okN(e[3], 0, 9) && okS(e[4], 10) && okN(e[5], 0, 10000) && okN(e[6], 0, 9999) && okN(e[7], 0, 1e6) && okN(e[8], 0, 60) && okN(e[9], 1, 5) && okN(e[10], 0, 1e14);
+const valid = (e) => Array.isArray(e) && e.length === 11 && okS(e[0], 14) && /^[a-z0-9]+$/.test(e[0]) && okS(e[1], 16) && okN(e[2], 0, 30000) && okN(e[3], 0, PLACES.length - 1) && Number.isInteger(e[3]) && okS(e[4], 10) && okN(e[5], 0, 10000) && okN(e[6], 0, 9999) && okN(e[7], 0, 1e6) && okN(e[8], 0, 60) && okN(e[9], 1, 5) && okN(e[10], 0, 1e14);
 export class Board {
   constructor(clean) { this.clean = clean; this.l = []; try { this.l = (JSON.parse(localStorage.getItem(KEY)) || []).filter(valid); } catch { /* private mode */ } }
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.l)); } catch { /* ignore */ } }
   trim() { // the best sixty by every measure stay
-    const keep = new Set(); for (const w of [false, true]) for (const by of ['score', 'time', 'acc']) { this.rank(by, -1, w).slice(0, 60).forEach((e) => keep.add(e)); for (let p = 0; p < 10; p++) if (isWing(p) === w) this.rank(by, p, w).slice(0, 25).forEach((e) => keep.add(e)); } this.l = this.l.filter((e) => keep.has(e)); }
+    const keep = new Set(); for (const w of [false, true]) for (const by of ['score', 'time', 'acc']) { this.rank(by, -1, w).slice(0, 60).forEach((e) => keep.add(e)); for (let p = 0; p < PLACES.length; p++) if (isWing(p) === w) this.rank(by, p, w).slice(0, 25).forEach((e) => keep.add(e)); } this.l = this.l.filter((e) => keep.has(e)); }
   add(e) { this.l.push(e); this.trim(); this.save(); }
   rename(id, name) { const e = this.l.find((x) => x[0] === id); if (e) { e[1] = name; this.trim(); this.save(); } }
   merge(list) { if (!Array.isArray(list)) return false; let n = 0; const has = new Set(this.l.map((e) => e[0])); for (const e of list.slice(0, 40)) if (valid(e) && !has.has(e[0])) { const c = [...e]; c[1] = this.clean(c[1]); this.l.push(c); has.add(c[0]); n++; } if (n) { this.trim(); this.save(); } return n > 0; }

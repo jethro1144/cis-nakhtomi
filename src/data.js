@@ -9,6 +9,7 @@ export const WEATHER = {
   windy:  { n: 'ქარიანი', cov: .5, base: 1700, top: 2900, dens: .9, er: .5, anv: 0, mie: .5, fog: 0, fh: 100, rain: 0, snow: 0, gs: 0, wet: 0, storm: 0, wind: 9.5, turb: .9, over: .06 },
 };
 // st: ground style (0 temperate, 1 tropical, 2 red rock, 3 sand), sn: how much lower the snow line sits (m), top: highest ground.
+// mv: moving target, rel: relief function, see: buildings in sights.js, nt: hour the map opens with, tw: houses in a valley [from s, to s, how many, kind]
 // w: wingsuit map. The valley follows x = a·sin(z/la+pa) + b·sin(z/lb+pb) from the exit (z = -5300) down to the target at the origin.
 export const PLACES = [
   { n: 'კავკასიონი', d: 'თოვლიანი მწვერვალები, ტბა და სვანური კოშკები', st: 0, sn: 0, top: 4600 },
@@ -21,6 +22,11 @@ export const PLACES = [
   { n: 'ქვის სვეტები', d: 'ნისლიანი ტროპიკული ტყე და ასობით კლდის სვეტი', st: 1, sn: 0, top: 4000, w: { a: 170, la: 250, pa: 2.2, b: 180, lb: 1100, pb: .2, hw: 270, steep: 150, slope: .36, lip: 170, lz: 330, H: 560, pil: 1, step: 0, sea: 0, mt: 420, hr: [['arch', 3225], ['bridge', 2700, { h: 96 }], ['arch', 2200], ['bridge', 1480, { h: 82 }]] } },
   { n: 'წითელი ხეობა', d: 'ყველაზე ვიწრო და დაკლაკნილი, ყველაზე რთული', st: 2, sn: 0, top: 4300, w: { a: 230, la: 195, pa: 1.1, b: 130, lb: 830, pb: 3.4, hw: 82, steep: 170, slope: .36, lip: 190, lz: 820, H: 470, pil: 0, step: 1, sea: 0, mt: 260, sp: [[3300, 640, 146, -56], [1480, 620, 146, 58]], hr: [['arch', 2815], ['arch', 2405], ['arch', 3620, { hard: 1 }], ['arch', 1790, { hard: 1 }], ['bridge', 1180, { h: 72 }]] } },
   { n: 'ფიორდი', d: 'კლდიდან პირდაპირ ზღვის პირას', st: 0, sn: 850, top: 4400, w: { a: 230, la: 285, pa: 3.1, b: 190, lb: 1250, pb: .9, hw: 175, steep: 210, slope: .36, lip: 200, lz: 11, H: 640, pil: 0, step: 0, sea: 1, mt: 800, sp: [[3350, 740, 205, 64]], hr: [['arch', 2610], ['bridge', 2100, { h: 88 }], ['arch', 3720, { hard: 1 }], ['bridge', 1380, { h: 76 }]] } },
+  { n: 'უშბა', d: 'სვანეთის ორთავა მწვერვალი ხეობის ბოლოში', st: 0, sn: 350, top: 5200, tw: [[-480, 420, 46, 'svan'], [900, 2400, 26, 'svan']], w: { a: 190, la: 268, pa: 1.7, b: 170, lb: 1050, pb: 2.6, hw: 132, steep: 250, slope: .36, lip: 195, lz: 900, H: 780, pil: 0, step: 0, sea: 0, mt: 720, sp: [[3420, 700, 176, -62], [1500, 660, 172, 62]], hr: [['arch', 2780], ['bridge', 2380, { h: 86 }], ['arch', 3770, { hard: 1 }], ['arch', 1820, { hard: 1 }], ['bridge', 1120, { h: 72 }]] } },
+  { n: 'ჭიათურა', d: 'კირქვის კანიონი, საიდანაც მოძრავი საბაგიროები გადადის', st: 0, sn: -1500, top: 3600, tw: [[-520, 420, 60, 'town'], [760, 3900, 230, 'town']], w: { a: 165, la: 275, pa: .9, b: 170, lb: 900, pb: 1.2, hw: 165, steep: 105, slope: .36, lip: 170, lz: 260, H: 400, pil: 0, step: .75, sea: 0, mt: 190, hr: [['cable', 3560, { h: 128, tilt: 30 }], ['bridge', 3130, { h: 80 }], ['cable', 2730, { h: 116, tilt: -44 }], ['cable', 2330, { h: 98 }], ['arch', 1960], ['cable', 1620, { h: 108, tilt: 36 }], ['cable', 1330, { h: 90 }], ['cable', 1020, { h: 100, tilt: -26 }]] } },
+  { n: 'ვარძია', d: 'კლდეში ნაკვეთი გამოქვაბულების ქალაქი', st: 2, sn: 0, top: 3900, w: { a: 195, la: 235, pa: 2.7, b: 150, lb: 940, pb: 4.1, hw: 118, steep: 130, slope: .36, lip: 180, lz: 430, H: 450, pil: 0, step: .35, sea: 0, mt: 210, sp: [[2620, 640, 158, 58]], hr: [['bridge', 3820, { h: 88 }], ['arch', 3420], ['arch', 2940, { hard: 1 }], ['bridge', 2200, { h: 78 }], ['arch', 1740], ['bridge', 1150, { h: 70 }]] } },
+  { n: 'გერგეტი', d: 'სამების ტაძარი გორაზე და მის უკან მყინვარწვერი', st: 0, sn: 150, top: 4700, rel: 'gergeti', see: 'gergeti' },
+  { n: 'ღამის ბათუმი', d: 'განათებული ცათამბჯენები, ბულვარი და ზღვა', st: 1, sn: 0, top: 3000, rel: 'batumi', see: 'batumi', nt: 22.4, mv: { k: 'ship', r: 230, v: 4 } },
 ];
 export const EXIT_S = 5300; // where the exit cliff stands along the valley
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

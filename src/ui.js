@@ -1,7 +1,7 @@
 import { who } from './score.js';
 import { isWing, WEATHER, PLACES, TIMES, SW, PATS, MODES, GFXUI } from './data.js';
-import m0 from './maps/0.jpg'; import m1 from './maps/1.jpg'; import m2 from './maps/2.jpg'; import m3 from './maps/3.jpg'; import m4 from './maps/4.jpg'; import m5 from './maps/5.jpg'; import m6 from './maps/6.jpg'; import m7 from './maps/7.jpg'; import m8 from './maps/8.jpg'; import m9 from './maps/9.jpg';
-export const MAPS = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9];
+import m0 from './maps/0.jpg'; import m1 from './maps/1.jpg'; import m2 from './maps/2.jpg'; import m3 from './maps/3.jpg'; import m4 from './maps/4.jpg'; import m5 from './maps/5.jpg'; import m6 from './maps/6.jpg'; import m7 from './maps/7.jpg'; import m8 from './maps/8.jpg'; import m9 from './maps/9.jpg'; import m10 from './maps/10.jpg'; import m11 from './maps/11.jpg'; import m12 from './maps/12.jpg'; import m13 from './maps/13.jpg'; import m14 from './maps/14.jpg';
+export const MAPS = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14];
 const num = (x) => x.toLocaleString('de-DE').replace('.', '\u00a0');
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const cl = '<path d="M7 17h10.5a3.5 3.5 0 0 0 .4-7 5.5 5.5 0 0 0-10.6-1.3A4.2 4.2 0 0 0 7 17z"/>', IC = {

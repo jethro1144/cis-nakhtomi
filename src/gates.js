@@ -12,7 +12,7 @@ export const SAY = { arch: 'თაღში გაძვერი', bridge: 'ხ
 const rockMat = () => mat({ roughness: .95 }, { far: true, head: 'uniform sampler2DArray tMat;uniform float uSnowL;vec4 rkA(vec3 p,vec3 n,float s){vec3 k=pow(abs(n),vec3(4.));k/=k.x+k.y+k.z;return texture(tMat,vec3(p.zy/s,1.))*k.x+texture(tMat,vec3(p.xy/s,1.))*k.z+texture(tMat,vec3(p.xz/s,1.))*k.y;}',
   color: `{vec3 gn=normalize(cross(dFdx(vWP),dFdy(vWP)));gn*=sign(dot(gn,cameraPosition-vWP));vec4 r1=rkA(vWP,gn,27.),r2=rkA(vWP,gn,120.);float b=r1.b*.55+r2.b*.45,ly=n2(vec2(vWP.y*.13+r2.a*4.,2.));vec3 c;
    if(uBiome<.5)c=mix(vec3(.11,.115,.12),vec3(.36,.36,.355),b*1.2-.1)*(.8+.35*ly);else if(uBiome<1.5)c=mix(mix(vec3(.09,.08,.07),vec3(.36,.33,.28),b*1.2-.1),vec3(.055,.09,.022),smoothstep(.5,.3,r2.a)*.8);
-   else if(uBiome>2.5)c=mix(vec3(.33,.18,.1),vec3(.56,.36,.21),ly)*(.5+.8*b);else{float q=n2(vec2(vWP.y*.21+r2.a*1.5,7.));c=mix(vec3(.4,.13,.06),vec3(.78,.5,.31),smoothstep(.35,.75,ly))*(.6+.7*b);c=mix(c,vec3(.95,.78,.6),smoothstep(.72,.86,q)*.7);c=mix(c,vec3(.2,.06,.035),smoothstep(.3,.18,q)*.6);}
+   else if(uBiome>2.5)c=mix(vec3(.33,.18,.1),vec3(.56,.36,.21),ly)*(.5+.8*b);else{float q=n2(vec2(vWP.y*.21+r2.a*1.5,7.));c=mix(vec3(.4,.13,.06),vec3(.78,.5,.31),smoothstep(.35,.75,ly))*(.6+.7*b);c=mix(c,vec3(.95,.78,.6),smoothstep(.72,.86,q)*.7);c=mix(c,vec3(.2,.06,.035),smoothstep(.3,.18,q)*.6);if(uMap>11.5&&uMap<12.5)c=mix(c,vec3(1.42,1.42,1.36)*dot(c,vec3(.36,.38,.3)),.95);}
    float up=smoothstep(.45,.8,gn.y);if(uBiome<1.5)c=mix(c,vec3(.07,.1,.028)*(.6+.8*r1.b),up*.8);float sn=max(uSnow,step(uBiome,.5)*smoothstep(1900.,2500.,vWP.y+uSnowL));c=mix(c,vec3(.8,.84,.9),sn*smoothstep(.3,.6,gn.y));diffuseColor.rgb=c*.6;}`,
   normal: '{vec3 gn=normalize(cross(dFdx(vWP),dFdy(vWP)));gn*=sign(dot(gn,cameraPosition-vWP));vec4 r1=rkA(vWP,gn,27.);normal=normalize(normal+(viewMatrix*vec4((r1.x-.5)*.9,(r1.y-.5)*.5,(r1.y-.5)*.9,0.)).xyz);}' });
 
@@ -63,12 +63,12 @@ export class Gates {
     this.put(merge(G), this.steel);
     const rn = rng(seed), cols = [C(.5, .06, .04), C(.05, .2, .42), C(.7, .5, .06), C(.1, .33, .2)]; for (let i = 0; i < 2; i++) {
       const c = cols[Math.floor(rn() * 4)], K = [{ g: new THREE.BoxGeometry(2.6, 1.25, 2.1), m: M4(0, -3.9), c }, { g: new THREE.BoxGeometry(2.5, .95, 2), m: M4(0, -2.85), c: C(.03, .04, .05) }, { g: new THREE.BoxGeometry(2.75, .2, 2.25), m: M4(0, -2.3), c: C(.75, .74, .7) }, { g: new THREE.BoxGeometry(.12, 2.2, .12), m: M4(0, -1.2), c: C(.2, .2, .2) }, { g: new THREE.BoxGeometry(1.5, .22, .3), m: M4(0, .06), c: C(.12, .12, .12) }]; for (const a of [-1.27, 1.27]) for (const b of [-1.02, 1.02]) K.push({ g: new THREE.BoxGeometry(.1, 1, .1), m: M4(a, -2.85, b), c: C(.75, .74, .7) });
-      const m = this.put(merge(K), this.steel); m.rotation.y = yaw; const S = this.sol.add(new V(), new V(), 1.45, 'gate', { cab: 1 }); this.cabs.push({ m, S, P: (k) => P(k, i ? -2.2 : 2.2), f: (.028 + rn() * .012) * (260 / Math.max(200, L)), ph: i * Math.PI + rn() });
+      const m = this.put(merge(K), this.steel); m.rotation.y = yaw; m.scale.setScalar(1.9); const S = this.sol.add(new V(), new V(), 2.7, 'gate', { cab: 1 }); this.cabs.push({ m, S, P: (k) => P(k, i ? -2.2 : 2.2), f: (.028 + rn() * .012) * (260 / Math.max(200, L)), ph: i * Math.PI + rn() });
     }
     this.list.push({ kind: 'cable', p: at(0).setY(H(at(0))), n, side, in: (u, h) => u > l && u < r && h < P(clamp((u - l + 6) / (L + 12), 0, 1)).y - H(at(0)) });
   }
   reset() { for (const g of this.list) { g.k = null; g.done = false; } }
-  update(t) { for (const c of this.cabs) { const p = c.P(.5 + .47 * Math.sin(t * c.f * 6.2832 + c.ph)); c.m.position.copy(p); c.m.rotation.x = Math.sin(t * .9 + c.ph) * .035; c.S.a.copy(p).y -= 2.6; c.S.b.copy(p).y -= 3.9; } }
+  update(t) { for (const c of this.cabs) { const p = c.P(.5 + .47 * Math.sin(t * c.f * 6.2832 + c.ph)); c.m.position.copy(p); c.m.rotation.x = Math.sin(t * .9 + c.ph) * .035; c.S.a.copy(p).y -= 5; c.S.b.copy(p).y -= 7.2; } }
   // structures the flyer has just passed through
   cross(p) { const out = []; for (const g of this.list) { if (g.done) continue; const dx = p.x - g.p.x, dz = p.z - g.p.z, k = dx * g.n.x + dz * g.n.z; if (g.k !== null && g.k !== undefined && g.k < 0 && k >= 0) { g.done = true; if (g.in(dx * g.side.x + dz * g.side.z, p.y - g.p.y)) out.push(g); } g.k = k; } return out; }
 }

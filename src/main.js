@@ -20,6 +20,7 @@ import { Solids } from './solids.js';
 import { Gates, PTS, SAY } from './gates.js';
 import { Target } from './target.js';
 import { Lift } from './lift.js';
+import { Sights } from './sights.js';
 
 const V = THREE.Vector3, UP = new V(0, 1, 0), D2R = Math.PI / 180;
 const coarse = matchMedia('(pointer:coarse)').matches, Q0 = coarse ? 'low' : 'high'; // phones start light; everything can still be raised by hand
@@ -42,9 +43,9 @@ async function boot() {
   await say('ატმოსფერო', .16); const atm = new Atmosphere(renderer), clouds = new Clouds(), pipe = new Pipeline(renderer, atm, clouds);
   await say('რელიეფი', .28); const ter = new Terrain(renderer); far.add(ter.mesh); ter.generate(set.place);
   await say('ტყე და სოფლები', .46); const props = new Props(far);
-  const sol = new Solids(), gates = new Gates(far, sol), tgt = new Target(far, sol), lift = new Lift(far); let clk = 0;
+  const sol = new Solids(), gates = new Gates(far, sol), tgt = new Target(far, sol), lift = new Lift(far), see = new Sights(far, sol); let clk = 0;
   // everything on the map that is not the height field
-  const build = () => { props.populate(ter, set.place); gates.build(ter, set.place); tgt.build(ter, set.place, set.tgt); lift.build(ter, set.place, tgt.c, !isWing(set.place)); S.uRing.value = tgt.kind ? 0 : 1; };
+  const build = () => { props.populate(ter, set.place); gates.build(ter, set.place); see.build(ter, set.place); tgt.build(ter, set.place, set.tgt); lift.build(ter, set.place, tgt.c, !isWing(set.place)); S.uRing.value = tgt.kind ? 0 : 1; };
   build();
   await say('თვითმფრინავი', .6); const plane = new Plane(); near.add(plane.group); plane.group.rotation.order = 'YXZ';
   await say('პარაშუტისტი', .7); const hero = new Character(); near.add(hero.group); const can = new Canopy(); near.add(can.group);
@@ -68,13 +69,13 @@ async function boot() {
 
   const ui = new UI(set, {
     tab: (x) => { tab = x; }, night: () => { ui.change('time', S.uNight.value > .5 ? 14.2 : 23.6); },
-    change: (k) => { if (k in GFX.low || ['q', 'mode', 'grain', 'fps', 'mblur', 'sharp', 'bright', 'fov'].includes(k)) { if (k === 'q') Object.assign(set, GFX[set.q]); else if (k in GFX.low) set.q = Object.keys(GFX).find((q) => Object.keys(GFX[q]).every((x) => GFX[q][x] === set[x])) || 'own'; save(); gfx(); return; } if ((k === 'place' || k === 'start' || k === 'tgt') && coop.paired && coop.busyAir()) { set.place = placeNow; set.start = startNow; set.tgt = tgtNow; ui.sync(); ui.tab('coop'); ui.el.coopTx.textContent = 'ადგილს ვერ შეცვლი, სანამ პარტნიორი ჰაერშია.'; return; } save(); if (['place', 'weather', 'time', 'alt', 'wind', 'start', 'tgt'].includes(k)) { if (k === 'weather') set.wind = WEATHER[set.weather].wind; coop.envChanged(); } else coop.pushInfo(); if (k === 'place') regen(); if (k === 'start') doFade(setMap); if (k === 'tgt') doFade(build); if (k === 'weather') { wind.speed = set.wind = WEATHER[set.weather].wind; envT = 0; } if (k === 'wind') wind.speed = set.wind; if (k === 'sound') snd.set(set.sound); colors(); },
+    change: (k) => { if (k in GFX.low || ['q', 'mode', 'grain', 'fps', 'mblur', 'sharp', 'bright', 'fov'].includes(k)) { if (k === 'q') Object.assign(set, GFX[set.q]); else if (k in GFX.low) set.q = Object.keys(GFX).find((q) => Object.keys(GFX[q]).every((x) => GFX[q][x] === set[x])) || 'own'; save(); gfx(); return; } if ((k === 'place' || k === 'start' || k === 'tgt') && coop.paired && coop.busyAir()) { set.place = placeNow; set.start = startNow; set.tgt = tgtNow; ui.sync(); ui.tab('coop'); ui.el.coopTx.textContent = 'ადგილს ვერ შეცვლი, სანამ პარტნიორი ჰაერშია.'; return; } if (k === 'place') { const a = PLACES[placeNow].nt, b = PLACES[set.place].nt; if (b && !a) { dayT = set.time; set.time = b; } else if (a && !b && set.time === a) set.time = dayT; ui.sync(); } save(); if (['place', 'weather', 'time', 'alt', 'wind', 'start', 'tgt'].includes(k)) { if (k === 'weather') set.wind = WEATHER[set.weather].wind; coop.envChanged(); } else coop.pushInfo(); if (k === 'place') regen(); if (k === 'start') doFade(setMap); if (k === 'tgt') doFade(build); if (k === 'weather') { wind.speed = set.wind = WEATHER[set.weather].wind; envT = 0; } if (k === 'wind') wind.speed = set.wind; if (k === 'sound') snd.set(set.sound); colors(); },
     coopToggle: () => coop.toggle(), coopName: (n) => coop.setName(n), sign: (n) => { coop.setName(n); if (!coop.name) return false; book.rename(lastId, coop.name); coop.pushTop(); ui.board(book, coop.name); return true; }, start: () => { snd.start(); board(); }, menu: () => doFade(toMenu),
   });
   // the hardest conditions count only if they last the whole jump: the lowest value seen in the air is used
   const hard = () => 1 + (S.uNight.value > .5 ? .25 : 0) + ({ storm: .4, rain: .2, snow: .2, fog: .3, windy: .25 }[set.weather] || 0) + (tgt.kind ? .2 : 0); let runMult = 1, runWx = set.weather, practice = false, lastId = '';
   const takeOff = () => { runMult = hard(); runWx = set.weather; practice = false; };
-  let placeNow = set.place, startNow = set.start, tgtNow = set.tgt, pairZ = 0, seatX = -.06, myScore = -1;
+  let dayT = 14.2, placeNow = set.place, startNow = set.start, tgtNow = set.tgt, pairZ = 0, seatX = -.06, myScore = -1;
   const gfx = () => { pipe.rtq = set.rt; S.uRefl.value = set.refl; pipe.shadowSize([1024, 2048, 4096][set.shq]); clouds.pass.u.uSteps.value = [72, 128, 190][set.clq]; pipe.cloudScale = [.45, .66, 1][set.clq]; S.uVeg.value = [.6, 1, 1.2][set.veg]; props.grass.geometry.instanceCount = [30000, 90000, 170000][set.veg]; pipe.grade.u.uBl.value = set.bloom ? .055 : 0; pipe.lens = set.bloom; pipe.sharp.u.uK.value = set.sharp; pipe.sharp.u.uGrain.value = set.grain ? .022 : 0; ui.el.fps.hidden = !set.fps; };
   const coop = new Coop({ set, records: (l) => { if (book.merge(l)) { ui.board(book); coop.pushTop(); } }, top: () => book.top(), sceneNear: near, sceneFar: far, changed: () => ui.coop(coop, phase, myScore),
     start: () => { if (phase === 'menu' || phase === 'done') { snd.start(); doFade(startRun); } },
@@ -143,7 +144,7 @@ async function boot() {
 
   // ---------------- game ----------------
   function game(dt) {
-    t += dt; const G = groundY(); clk += dt; if (coop.paired) { const e = coop.now() - clk; clk += Math.abs(e) > 1.5 ? e : e * Math.min(1, dt * 2); } gates.update(clk); tgt.update(clk);
+    t += dt; const G = groundY(); clk += dt; if (coop.paired) { const e = coop.now() - clk; clk += Math.abs(e) > 1.5 ? e : e * Math.min(1, dt * 2); } gates.update(clk); see.update(clk); tgt.update(clk);
     lift.set((1 - S.uNight.value) * sstep(.02, .3, atm.lights.uSunD.value.y) * ({ clear: 1, cumulus: 1.1, windy: .8, overcast: .35 }[set.weather] || 0), wind.at(300, 0, tgt.c)); wind.lift = J.mode === 'canopy' ? lift : null;
     if (wg() && plane.group.visible) { const h = plane.kind === 'heli' ? 1 : 0; plane.group.position.set(anc.x + Math.sin(t * .5) * .5 * h, anc.y + Math.sin(t * .8) * .35 * h, anc.z); plane.group.rotation.set(Math.sin(t * .7) * .012 * h, -Math.PI / 2, Math.sin(t * .9) * .014 * h, 'YXZ'); }
     else if (phase === 'menu') { planeA += dt * 46 / 3400; const p = plane.group.position; p.set(Math.sin(planeA) * 3400, G + set.alt + Math.sin(t * .5) * .6, Math.cos(planeA) * 3400); planeV.set(Math.cos(planeA), 0, -Math.sin(planeA)).multiplyScalar(46); plane.group.quaternion.setFromEuler(new THREE.Euler(Math.sin(t * .4) * .008, Math.atan2(planeV.x, planeV.z), .06 + Math.sin(t * .6) * .015, 'YXZ')); }
@@ -290,7 +291,7 @@ async function boot() {
   let last = performance.now(), run = true; const loop = (n) => { if (!run) return; requestAnimationFrame(loop); const r = (n - last) / 1000; last = n; if (r <= 0) return; tick(r); if (document.hidden || r > .25) return; fpsA = lerp(fpsA, r * 1000, .05); if (set.mode === 'auto') { hold -= r; if (hold < 0) { if (fpsA > 19.5) { good = 0; if (++slow > 25 && autoS > .4) { if (n - tryT < 9000) capS = autoS - .02; autoS = Math.max(.4, autoS - .08); hold = 1.5; slow = 0; } }
     else { slow = 0; good += r; if (good > 6 && autoS + .08 <= capS && !(phase === 'fly' && J.mode !== 'canopy')) { autoS += .08; tryT = n; hold = 1.5; good = 0; } } } } }; // a step up that turns out too heavy is taken back and not tried again requestAnimationFrame(loop);
   window.shot = (o = {}) => { run = false; for (const k in o.set || {}) { set[k] = o.set[k]; if (k === 'weather') { wind.speed = WEATHER[set.weather].wind; } if (k === 'place') { ter.generate(set.place); shadowKey = ''; } if (k === 'place' || k === 'tgt') build(); } colors(); ui.sync(); window.__fc = o.fc; snap = 3; cut = true; document.getElementById('menu').style.display = o.ui ? '' : 'none'; for (let i = 0; i < (o.n || 40); i++) { tick(o.dt || .016); if (i % 8 === 0) gl.finish(); } return { ground: groundY(), w: pipe.w }; };
-  window.game = { sim: (n, dt = .02, f) => { for (let i = 0; i < n && !f?.(); i++) game(dt); }, setMap, reach, anc, course, score, book, wantJump, gfx, coop, board, tick, set, ui, J, S, cs, cam, pipe, ter, props, hero, can, plane, W, renderer, wind, keys, jump, pull, startRun, toMenu, atm, clouds, stop: () => { run = false; }, sol, gates, tgt, lift, get clk() { return clk; }, get land() { return land; }, get phase() { return phase; }, set phase(x) { phase = x; }, cut: () => { cut = true; snap = 3; }, mode: (m) => { camMode = m; cut = true; }, near, far };
+  window.game = { sim: (n, dt = .02, f) => { for (let i = 0; i < n && !f?.(); i++) game(dt); }, setMap, reach, anc, course, score, book, wantJump, gfx, coop, board, tick, set, ui, J, S, cs, cam, pipe, ter, props, hero, can, plane, W, renderer, wind, keys, jump, pull, startRun, toMenu, atm, clouds, stop: () => { run = false; }, sol, gates, tgt, lift, see, get clk() { return clk; }, get land() { return land; }, get phase() { return phase; }, set phase(x) { phase = x; }, cut: () => { cut = true; snap = 3; }, mode: (m) => { camMode = m; cut = true; }, near, far };
 }
 function fail(m) { document.getElementById('lt').textContent = m; document.getElementById('load').classList.add('err'); }
 boot().catch((e) => { console.error(e); fail('ჩატვირთვა ვერ მოხერხდა: ' + e.message); });

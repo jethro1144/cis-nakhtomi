@@ -107,6 +107,22 @@ float volcano(vec2 p){
  l=length((w-vec2(-1200.,5600.))/vec2(2100.,900.))+(fbm(p/500.+3.,4)-.5)*.6;h=mix(-30.,h,smoothstep(.5,1.15,l));
  h+=1500.*pow(ridged(w/12000.+4.,6),1.5)*smoothstep(12000.,26000.,length(p));
  return h;}
+float gergeti(vec2 p){ // the valley under Kazbek, with the hill of the church
+ float kO=smoothstep(900.,6000.,length(p));vec2 w=p+(vec2(fbm(p/5200.,4),fbm(p/5200.+17.,4))-.5)*2100.*kO;
+ float vx=w.x-420.*sin(w.y/2700.)-150.,vd=abs(vx)/1000.,m=smoothstep(1.3,6.8,vd+(fbm(p/2500.,3)-.5)*1.1);
+ float h=50.+24.*fbm(p/1100.,4)+smoothstep(1.1,2.9,vd)*330.*(.35+fbm(p/1900.+4.,4))+m*(330.+1750.*pow(ridged(w/7900.+3.1,6),1.25)+560.*ridged(w/2900.+9.,5)*m);
+ float rd=abs(vx-1250.-170.*sin(w.y/900.));h=mix(-3.2,h,smoothstep(15.,46.,rd)*(.55+.45*smoothstep(40.,260.,rd)));
+ vec2 e=p-vec2(-7500.,-4500.);float r=length(e),an=atan(e.y,e.x);
+ float c=3950.*pow(max(0.,1.-r/7000.),1.7);c=mix(c,3420.+150.*fbm(p/420.,4),smoothstep(620.,60.,r));c+=(ridged(p/1500.+5.,5)-.42)*620.*smoothstep(200.,900.,r)*smoothstep(4600.,1500.,r);c-=ridged(vec2(an*3.1+2.,r/4600.),4)*170.*smoothstep(500.,1500.,r)*smoothstep(6500.,2600.,r);
+ h=mix(h,h*.3,smoothstep(4200.,900.,r));h+=max(c,0.);
+ float hd=length((p-vec2(-2100.,-1100.))*vec2(1.,.82))+(fbm(p/270.,4)-.5)*210.;h=mix(h,min(h,130.+.16*max(-p.x-1200.,0.)+.3*max(h-420.,0.)),smoothstep(3100.,900.,hd));h=mix(h,max(h,470.),pow(smoothstep(720.,60.,hd),.85));h=mix(h,470.,smoothstep(130.,62.,length(p-vec2(-2100.,-1100.))));
+ return h;}
+float batumi(vec2 p){ // sea in the west, the flat city, green hills behind it
+ float co=p.x+1700.+300.*sin(p.y/2300.+.6)+(fbm(p/900.+2.,4)-.5)*300.,cp=length((p-vec2(-1500.,-1750.))/vec2(800.,430.)); // a cape closes the bay
+ co=max(co,(1.-cp)*430.);co=min(co,(length((p-vec2(-1500.,-3150.))/vec2(1.25,1.))-900.)*.8);
+ float h=co<0.?-70.*pow(sat(-co/1100.),.75):2.2+5.6*smoothstep(10.,190.,co)+3.*(fbm(p/600.,3)-.5)*smoothstep(150.,500.,co);
+ float m=smoothstep(2300.,8200.,p.x+2400.*(fbm(p/2700.,4)-.5));h+=m*(170.+900.*pow(ridged(p/5600.+3.,6),1.2)+1500.*smoothstep(7000.,15000.,p.x)*ridged(p/9000.+1.,5))*step(0.,co);
+ return h;}
 // ---- wingsuit maps: one winding valley from the exit cliff down to the landing meadow ----
 float valley(vec2 p){
  float s=-p.y,x=p.x-cx(p.y),sd=sign(x),cv=(cx(p.y+4.)-cx(p.y-4.))/8.,d=abs(x)/sqrt(1.+cv*cv),F=flr(s); // distance across the bend
@@ -123,10 +139,12 @@ float valley(vec2 p){
  if(uV3.x>.5&&s>700.&&s<5150.){vec2 g=p/215.,i=floor(g);
   for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){vec2 c2=i+vec2(a,b),r=hash22(c2+3.);if(hash12(c2+11.)<.3)continue;vec2 ce=(c2+.2+.6*r)*215.;float dc=abs(ce.x-cx(ce.y));if(dc<92.+36.*r.y||dc>1100.||ce.y>-900.||ce.y<-4950.)continue;
    float R=26.+36.*r.y,dd=length((p-ce)*vec2(1.,.75+.5*r.x))/R+(fbm(p/38.,3)-.5)*.55;float tp=flr(-ce.y)+130.+360.*hash12(c2+5.)+14.*fbm(p/25.,3);h=max(h,mix(h,tp,smoothstep(1.2,.86,dd)));}}
+ if(uMap>9.5&&uMap<10.5){vec2 e=p-vec2(120.,5000.);float a=length(e*vec2(1.,.8)-vec2(-430.,0.))*(.75+.5*fbm(p/330.,5)),b=length(e*vec2(1.,.8)-vec2(470.,130.))*(.75+.5*fbm(p/330.+4.,5)); // the two horns of Ushba
+  float hn=1420.*pow(sat(1.-a/620.),.9),hs=1560.*pow(sat(1.-b/690.),.9),u=max(hn,hs);h=max(h,F+1450.*smoothstep(3100.,620.,length(e*vec2(.8,1.)))*(.72+.55*ridged(p/1100.,5))+u+(ridged(p/310.,5)-.3)*230.*smoothstep(0.,400.,u));}
  float q=exitR(p),cl=smoothstep(5255.,5330.,s+(fbm(p/70.,3)-.5)*22.);
  float top=flr(5300.)+700.+min(.55*max(s-5490.,0.),520.)+(ridged(p/900.,5)-.25)*330.*smoothstep(90.,460.,q);
  return mix(h,max(h,top),cl);}
-float airH(){return uWing>.5?uV2.z:uMap<.5?58.:uMap<1.5?13.:uMap<2.5?445.:uMap<3.5?11.:uMap<4.5?17.:62.;}
+float airH(){return uWing>.5?uV2.z:uMap<.5?58.:uMap<1.5?13.:uMap<2.5?445.:uMap<3.5?11.:uMap<4.5?17.:uMap<5.5?62.:uMap<13.5?64.:7.;}
 `;
 
 const EROSION = /* glsl */`
@@ -175,11 +193,12 @@ export class Terrain {
       if(uBiome<.5){
        fd=smoothstep(.075,.03,sl)*smoothstep(4.,11.,h)*smoothstep(330.,170.,h)*(1.-uWing)*step(uSnowL,1500.);
        f=smoothstep(.46,.53,nz*.55+nb*.45+smoothstep(70.,320.,h)*.17-smoothstep(1450.,2150.,h+uSnowL+300.*(nz-.5))*.6-n.z*.06)*smoothstep(.55,.3,sl)*smoothstep(3.,8.,h);
+       if(uMap>12.5&&uMap<13.5)f*=smoothstep(.55,.66,nz)*smoothstep(260.,520.,length(p-vec2(-2100.,-1100.))); // bare slopes around Kazbek
        f*=1.-fd*smoothstep(.4,.5,nb+.1);
        tn=fd*smoothstep(.56,.66,fbm(p/2600.+21.,3)+.55*smoothstep(1500.,500.,length(p-vec2(-1900.,900.))));f*=1.-tn;
       }else if(uBiome<1.5){
        f=smoothstep(3.,9.,h)*smoothstep(.62,.4,sl)*smoothstep(.36,.48,nz+smoothstep(10.,60.,h)*.12);
-       tn=smoothstep(3.,8.,h)*smoothstep(.05,.02,sl)*smoothstep(900.,500.,length(p-vec2(-750.,1500.)))*(1.-uWing);f*=1.-tn;fd=0.;
+       tn=uMap>13.5?smoothstep(4.,5.5,h)*smoothstep(.06,.03,sl)*smoothstep(1900.,1500.,p.x+300.*(nb-.5))*smoothstep(3700.,3200.,abs(p.y)):smoothstep(3.,8.,h)*smoothstep(.05,.02,sl)*smoothstep(900.,500.,length(p-vec2(-750.,1500.)))*(1.-uWing);f*=1.-tn;fd=0.;
       }else if(uBiome>2.5){float o=length((p-vec2(1500.,-1150.))/vec2(330.,210.));f=smoothstep(3.1,1.2,o+(nz-.5)*2.)*smoothstep(.4,1.5,h)*.95;tn=0.;
       }else{f=smoothstep(.5,.62,nz)*smoothstep(.06,.02,sl)*.6;tn=(1.-uWing)*smoothstep(700.,400.,length(p-vec2(-1300.,900.)))*smoothstep(.05,.02,sl);f*=1.-tn;}
       float rk=max(fd,tn);rd=rk>.35?abs(D.z):60.;
@@ -222,7 +241,7 @@ export class Terrain {
   generate(biome) { // index in PLACES
     if (biome === this.biome) return; this.biome = biome; const D = PLACES[biome], w = D.w; S.uBiome.value = D.st; S.uMap.value = biome; S.uSnowL.value = D.sn; S.uWing.value = w ? 1 : 0;
     if (w) { S.uV0.value.set(w.a, w.la, w.b, w.lb); S.uV1.value.set(w.pa, w.pb, w.hw, w.steep); S.uV2.value.set(w.slope, w.lip, w.lz, w.H); S.uV3.value.set(w.pil, w.step, w.sea, w.mt); S.uV4.value.set(...(w.sp?.[0] || [0, 0, 1, 1])); S.uV5.value.set(...(w.sp?.[1] || [0, 0, 1, 1])); }
-    const U = this.U, pB = this.base(w ? 'valley' : ['alps', 'isles', 'canyon', 'desert', 'arctic', 'volcano'][biome]);
+    const U = this.U, pB = this.base(w ? 'valley' : D.rel || ['alps', 'isles', 'canyon', 'desert', 'arctic', 'volcano'][biome]);
     for (let l = 0; l < 3; l++) {
       U.uL.value = l; U.uE.value = LE[l];
       pB.render(this.r, this.tmp); this.pE.render(this.r, this.H, l); this.pN.render(this.r, this.Nm, l); this.pS.render(this.r, this.Sp, l);
@@ -299,7 +318,7 @@ export class Terrain {
 
 const FRAG = /* glsl */`
 in vec3 vW;out vec4 oCol;
-uniform sampler2DArray tMat;uniform float uRing,uWing,uSnowL,uNight,uWet,uSnow,uBiome,uGround,uAgl;uniform vec3 uWind;
+uniform sampler2DArray tMat;uniform vec4 uV2;uniform float uMap,uRing,uWing,uSnowL,uNight,uWet,uSnow,uBiome,uGround,uAgl;uniform vec3 uWind;
 ${COMMON}${NOISE2}${SKYLOOK}${LIGHT}${CLOUD}${SHADOW}${TERR}${DIST}
 vec2 P,DX,DY;
 vec4 mt(float l,float s){return textureGrad(tMat,vec3(P/s,l),DX/s,DY/s);}
@@ -386,6 +405,7 @@ void main(){
   gr=mix(gr,vec3(.17,.145,.07),smoothstep(1100.,2300.,h+uSnowL)*.75);gr*=.62+.75*g1.b;
   vec3 rc=mix(vec3(.13,.12,.11),vec3(.34,.315,.285),rk.b*1.25-.12);rc=mix(rc,vec3(.3,.235,.17),smoothstep(.55,.75,rk.a)*.45);
   rc*=.9+.16*sin(vW.y*.043+g2.a*5.+mac*23.)+.1*sin(vW.y*.21+g2.b*7.);rc=mix(rc,vec3(.27,.25,.225)*(.6+.8*g1.b),smoothstep(-.05,-.32,cv)*.6);gr=mix(gr,vec3(.045,.075,.02)*(.6+.8*g1.b),smoothstep(-.02,-.25,cv)*.55);gr=mix(gr,vec3(.19,.17,.085)*(.6+.7*g1.b),smoothstep(.05,.3,cv)*.45);
+  if(uMap>10.5&&uMap<11.5)rc*=vec3(.8,.79,.75); // limestone in the sun
   rockM=smoothstep(.2,.36,sl+(rk.b-.5)*.18+(g2.b-.5)*.1+smoothstep(1700.,3000.,h+uSnowL)*.08);al=mix(gr,rc,rockM);
   rockM=max(rockM,smoothstep(20.,4.,h)*smoothstep(.0,.03,sl)*.0);
   al=mix(al,vec3(.2,.185,.15)*(.6+.8*g1.b),smoothstep(5.5,1.,h));
@@ -409,11 +429,19 @@ void main(){
   vec3 rc=mix(vec3(.36,.13,.06),vec3(.62,.36,.2),s1);rc=mix(rc,vec3(.66,.5,.36),smoothstep(.62,.8,s2)*.6);rc=mix(rc,vec3(.25,.09,.05),smoothstep(.65,.85,s3)*.5);rc*=.55+.75*rk.b;
   rc=mix(rc,rc*vec3(.45,.42,.42),smoothstep(.55,.72,mt(0.,90.).a)*smoothstep(.4,.7,sl)*.6);
   vec3 sd=mix(vec3(.48,.25,.13),vec3(.57,.37,.22),mac)*(.72+.45*g1.b);sd=mix(sd,vec3(.2,.19,.1),smoothstep(.55,.72,g2.a*.6+g1.a*.4)*.55);
+  if(uMap>11.5&&uMap<12.5){rc=mix(rc,vec3(.98,.83,.62)*dot(rc,vec3(.36,.38,.3)),.86);sd=mix(sd,mix(vec3(.17,.17,.07),vec3(.33,.27,.14),mac)*(.6+.8*g1.b),.85);} // the pale tuff of Vardzia
   rockM=smoothstep(.07,.22,sl+(rk.b-.5)*.08);al=mix(sd,rc,rockM);bk=mix(bk,1.5,rockM);bn=mix(bn,(rk.xy-.5)*2.,rockM);
   al=mix(al,vec3(.1,.13,.04)*(.6+.8*g1.b),smoothstep(16.,4.,h)*smoothstep(.2,.05,sl)*.9);
  }
  // relief finer than the height map, so distant slopes keep gullies and ledges instead of turning to clay
  {float k=smoothstep(500.,2500.,dist),st=smoothstep(.015,.16,sl);vec4 d1=mt(1.,960.),d2=mtu(1.,(P*mat2(.8,.6,-.6,.8))/3300.,DX/3300.,DY/3300.);bn+=((d1.xy-.5)*1.5+(d2.xy-.5)*1.2)*k*(.25+.95*st);al*=mix(1.,.66+.68*(d1.b*.6+d2.b*.4),k*(.35+.65*st));ao*=mix(1.,.72+.5*d1.b,k*st);bk=mix(bk,max(bk,1.),k*st);}
+ // --- the cave town of Vardzia: rows of rooms cut into the cliffs ---
+ if(uMap>11.5&&uMap<12.5&&dist<4500.){float s=-P.y,y=vW.y-uV2.z-uV2.x*max(s-500.,0.)-uV2.y*smoothstep(430.,740.,s),dn=smoothstep(.5,.66,mt(0.,1300.).a*.42+n2(vec2(s/170.,P.x>0.?3.:9.))*.62)*smoothstep(24.,44.,y)*smoothstep(190.,120.,y)*smoothstep(500.,800.,s)*smoothstep(4900.,4500.,s)*smoothstep(.34,.5,sl);
+  if(dn>.02){float al0=abs(N.x)>abs(N.z)*.7?P.y:P.x,ro=vW.y/7.4+.9*(n2(vec2(al0/70.,4.))-.5),rw=floor(ro),rr=hash12(vec2(rw,2.)),wd=7.+6.*rr;vec2 g=vec2(al0/wd+rr*7.,ro),id=floor(g),f=fract(g)-.5;f.x*=wd/7.4;
+   float r=hash12(id+3.),r2=hash12(id+8.),r3=hash12(id+21.),w=max(fwidth(ro),fwidth(al0)/7.4),a=.13+.2*r2*r2;f.x-=(r3-.5)*(wd/7.4-2.*a)*.7;f.y+=.06-.1*r3;
+   float top=.02+.1*r3,dc=f.y>top?length(vec2(f.x,(f.y-top)*1.25))-a:max(abs(f.x)-a,-f.y-.3),on=step(1.-dn*(.25+.6*step(.3,rr)),r),k=(1.-smoothstep(-w,w,dc))*on;
+   float te=(1.-smoothstep(.0,.05+w,abs(f.y+.36)-.02))*step(.35,rr)*dn; // the walkway in front of the rooms
+   al=mix(al,al*1.35+.02,te*.7);al*=1.-.45*te*smoothstep(-.33,-.42,f.y);al*=1.-.4*on*smoothstep(.16,.0,abs(dc));al=mix(al,al*vec3(.1,.08,.065)*(1.+1.6*smoothstep(.05,-.3,f.y)),k);bk*=1.-k;ao*=1.-.55*k;em+=vec3(1.,.55,.2)*k*step(.7,r3)*(.3+.6*smoothstep(.2,-.35,f.y))*1.3;}}
  // --- farmland ---
  vec4 D=vec4(0.);
  if(sp.g>.04||sp.b>.04){D=district(P);
@@ -463,7 +491,7 @@ void main(){
  if(uNight>.01&&sp.b>.02){
   vec2 c=P/34.,i=floor(c);vec2 o=(i+.5+(hash22(i)-.5)*.5)*34.-P;float s=max(1.1,px*.8);float on=hash12(i+.3);
   float near=smoothstep(26.,9.,rd);float e=exp(-dot(o,o)/(s*s*2.))*clamp(3./(s*s),.04,1.)*1.9*near+exp(-dot(o,o)/150.)*.12*near;
-  vec3 lc=mix(vec3(1.,.62,.26),vec3(.95,.92,.85),step(.82,on));em+=lc*e*smoothstep(.1,.5,sp.b);
+  vec3 lc=mix(vec3(1.,.62,.26),vec3(.95,.92,.85),step(.82,on));em+=lc*e*smoothstep(.1,.5,sp.b)*(uMap>13.5?1.9:1.);if(uMap>13.5){float l=mod(P.x*.7+P.y*.7,26.)-13.;em+=vec3(1.,.66,.3)*(smoothstep(9.,2.,rd)*(.1+.5*exp(-l*l/14.))*al*6.+exp(-(rd*rd+l*l)/max(1.6,px*px*2.))*clamp(5./max(px*px,1.),.08,1.4));}
   em+=lc*smoothstep(8.,40.,px)*sp.b*(.05+.55*pow(hash12(floor(P/max(px*1.5,60.))),9.));
  }
  em*=uNight;

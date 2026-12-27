@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mat, merge, M4, BUMP } from './mat.js';
 import { rng, clamp, sstep } from './lib.js';
 import { S } from './shared.js';
-import { PLACES } from './data.js';
+import { PLACES, midX } from './data.js';
 import { COMMON, TERR, LIGHT, SHADOW, CLOUD } from './glsl.js';
 
 function jag(g, k, seed) { const r = rng(seed), p = g.attributes.position, m = new Map(); for (let i = 0; i < p.count; i++) { const key = [p.getX(i), p.getY(i), p.getZ(i)].map((x) => x.toFixed(3)).join(); if (!m.has(key)) m.set(key, 1 + (r() - .5) * k); const s = m.get(key); p.setXYZ(i, p.getX(i) * s, p.getY(i) * s, p.getZ(i) * s); } g.computeVertexNormals(); return g; }
@@ -54,18 +54,20 @@ export class Props {
       head: 'float ln(vec3 p){return n2(p.xy*31.+p.z*17.)*.6+n2(p.zy*67.+p.x*29.)*.4;}', color: 'float lf=step(vColor.r*1.05,vColor.g);float ld=length(cameraPosition-vWP);if(lf>.5&&ld<900.){vec3 gv=normalize(cross(dFdx(vWP),dFdy(vWP)));float ed=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));if(ln(vOb)<.22+.34*ed*(1.-smoothstep(500.,900.,ld)))discard;}diffuseColor.rgb*=.5+1.*ln(vOb*1.7+3.);float sf=uSnow*smoothstep(.05,.6,(inverseTransformDirection(normalize(vNormal),viewMatrix)).y);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.82,.9),sf*.9);diffuseColor.rgb*=1.-.35*uWet;',
     });
     const win = `vec3 q=vOb;float wm=0.,lit=0.;vec3 wn=abs(normalize(cross(dFdx(vOb),dFdy(vOb))));`;
-    this.house = mat({ vertexColors: true, roughness: .85 }, {
+    const house = (tall) => mat({ vertexColors: true, roughness: .85 }, {
+      uniforms: { uTall: { value: tall } },
       far: true, vHead: 'varying float vId;', vert: `
       #ifdef USE_INSTANCING
       vId=fract(instanceMatrix[3].x*.137+instanceMatrix[3].z*.071);transformed*=smoothstep(5200.,4600.,distance(instanceMatrix[3].xyz,cameraPosition));
       #else
       vId=.3;
       #endif`,
-      head: 'varying float vId;float gW=0.;', color: `{vec3 wn=abs(normalize(cross(dFdx(vOb),dFdy(vOb))));if(wn.y<.3&&vColor.r>.45){float u=wn.x>.5?vOb.z:vOb.x;vec2 c=vec2(u/2.6+.5,(vOb.y-.1)/2.9);vec2 f=abs(fract(c)-vec2(.5,.52));if(vOb.y>.3&&vOb.y<5.6&&f.x<.19&&f.y<.24){gW=step(.45,hash12(floor(c)+floor(vId*97.)));diffuseColor.rgb=vec3(.025,.03,.035);}else if(f.x<.225&&f.y<.275)diffuseColor.rgb*=.55;}
+      head: 'varying float vId;uniform float uTall;float gW=0.;', color: `{vec3 wn=abs(normalize(cross(dFdx(vOb),dFdy(vOb))));if(wn.y<.3&&vColor.r>.45){float u=wn.x>.5?vOb.z:vOb.x;vec2 c=vec2(u/2.6+.5,(vOb.y-.1)/2.9);vec2 f=abs(fract(c)-vec2(.5,.52));if(vOb.y>.3&&vOb.y<uTall&&f.x<.19&&f.y<.24){gW=step(.45,hash12(floor(c)+floor(vId*97.)));diffuseColor.rgb=vec3(.025,.03,.035);}else if(f.x<.225&&f.y<.275)diffuseColor.rgb*=.55;}
        else if(vColor.r<.45){diffuseColor.rgb*=.75+.35*step(.18,fract(vOb.y*3.2))+.2*hash12(floor(vOb.xz*3.));}
        vec3 t=hash33(vec3(vId*91.,3.,7.));if(vColor.r>.45)diffuseColor.rgb*=.75+.35*t;else diffuseColor.rgb*=.6+.7*t.x;}`,
       emis: 'totalEmissiveRadiance+=vec3(1.,.6,.25)*gW*uNight*1.1;',
     });
+    this.house = house(5.6); this.block = house(26);
     this.hangar = mat({ vertexColors: true, roughness: .5, metalness: .35 }, { far: true, head: 'float bumpH(vec3 p){return abs(fract(p.z*2.2)-.5)+abs(fract(p.x*2.2)-.5);}', color: 'diffuseColor.rgb*=.88+.18*n2(vOb.zy*.6);', normal: BUMP(.04, 160), emis: 'if(vColor.g>.88&&vColor.b<.75)totalEmissiveRadiance+=vec3(1.,.8,.5)*uNight*1.6;' });
     this.geo = { con: [conifer(1, 3), conifer(0, 3)], bro: [broad(1, 7), broad(0, 7)], pal: [palm(1, 5), palm(0, 5)], shr: [shrub(1, 2), shrub(0, 2)], sag: [saguaro(1), saguaro(0)] };
     const gable = (w, d, h, rh, wall, roof) => { const s = new THREE.Shape([[-w / 2 - .5, 0], [w / 2 + .5, 0], [0, rh]].map((p) => new THREE.Vector2(...p))); const rg = new THREE.ExtrudeGeometry(s, { depth: d + 1, bevelEnabled: false }); return [{ g: new THREE.BoxGeometry(w, h + 3, d), m: M4(0, h / 2 - 1.5), c: wall }, { g: rg, m: M4(0, h, -d / 2 - .5), c: roof }]; };
@@ -75,6 +77,9 @@ export class Props {
     const st = new THREE.Color().setRGB(.5, .46, .4), stD = new THREE.Color().setRGB(.3, .27, .23); const T = [{ g: new THREE.CylinderGeometry(3.1, 3.9, 21, 4, 1), m: M4(0, 9.5, 0, 0, Math.PI / 4), c: st }, { g: new THREE.CylinderGeometry(3.9, 3.7, 3, 4, 1), m: M4(0, 21, 0, 0, Math.PI / 4), c: st }];
     for (let k = 0; k < 4; k++) for (let i = -1; i <= 1; i++) { const m = M4(0, 0, 0, 0, k * Math.PI / 2).multiply(M4(i * 1.75, 20.7, 2.72)); T.push({ g: new THREE.BoxGeometry(.8, 1.7, .25), m, c: 0x0c0a08 }); }
     T.push({ g: new THREE.ConeGeometry(4.1, 2, 4), m: M4(0, 23.5, 0, 0, Math.PI / 4), c: stD }); this.tower = merge(T);
+    // blocks of flats for Chiatura and Batumi
+    const flat = (w, h, d, c) => merge([{ g: new THREE.BoxGeometry(w, h + 8, d), m: M4(0, h / 2 - 4), c }, { g: new THREE.BoxGeometry(w + .8, .7, d + .8), m: M4(0, h), c: G }, { g: new THREE.BoxGeometry(3.4, 2.6, 3.4), m: M4(w * .2, h + 1.6), c: G }]);
+    this.flats = [flat(26, 15, 11, new THREE.Color().setRGB(.62, .59, .53)), flat(15, 27, 14, new THREE.Color().setRGB(.66, .62, .56)), flat(34, 12, 11, new THREE.Color().setRGB(.7, .6, .47))];
     this.grassInit(); this.airfield();
   }
 
@@ -108,7 +113,7 @@ export class Props {
     for (let z = Z0; z < Z1; z += step) for (let x = X0; x < -X0; x += step) {
       const X = x + (r() - .5) * step * .95, Z = z + (r() - .5) * step * .95; const sp = ter.splat(X, Z); let d = sp[0]; const rr = r();
       if (sp[2] > .4 && sp[3] > 10 && rr < .055) d = 1; // garden trees
-      if (d < .3 + rr * .45 || n > 230000) continue; const h = ter.height(X, Z); if (h < (biome === 3 ? .5 : 2)) continue; n++;
+      if (D.see === undefined && D.tw?.[1][3] === 'town' && Z > -4000 && Math.abs(X - midX(D.w, Z)) < 300) d *= .52; if (d < .3 + rr * .45 || n > 230000) continue; const h = ter.height(X, Z); if (h < (biome === 3 ? .5 : 2)) continue; n++;
       if (biome === 0) { const con = h + D.sn > 240 + r() * 500 || sp[2] < .3 && ((Math.sin(X * .004) + Math.sin(Z * .0051 + 2)) > .1); con ? add('con', X, Z, 11 + r() * 13, .8 + r() * .35) : add('bro', X, Z, 8 + r() * 8, 1 + r() * .3); }
       else if (biome === 1) (h < 45 && rr < .75) || r() < .16 ? add('pal', X, Z, 9 + r() * 8, .9 + r() * .3) : add('bro', X, Z, 8 + r() * 10, 1.1 + r() * .4);
       else if (biome === 3) r() < .5 ? add('pal', X, Z, 8 + r() * 8, .9 + r() * .3) : add('shr', X, Z, 1.2 + r() * 2, 1.2);
@@ -120,14 +125,19 @@ export class Props {
       const mk = (g) => { const o = new THREE.InstancedMesh(g, this.tree, 1); o.instanceMatrix = im; o.instanceColor = ic; o.count = k; o.frustumCulled = true; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(c.x / k, c.y / k + 8, c.z / k), 360); o.layers.enable(1); o.matrixAutoUpdate = false; this.root.add(o); return o; };
       this.chunks.push({ near: mk(this.geo[c.type][0]), far: mk(this.geo[c.type][1]), x: c.x / k, y: c.y / k, z: c.z / k });
     }
+    if (D.see === 'batumi') for (let z = -3000; z < 3000; z += 13) { let X = -900; for (; X > -3600 && ter.height(X, z) > 3.4; X -= 8); if (X > -3500 && X < -900) for (const q of [26, 40, 74]) if (r() < .85) add('pal', X + q + r() * 4, z + r() * 5, 9 + r() * 5, 1); }
     // village
-    const hs = [[], [], [], []]; const st = 24;
+    const city = D.see === 'batumi', hs = [[], [], [], [], [], [], []]; const st = city ? 31 : 24;
     for (let z = -3600; z < 3600; z += st) for (let x = -3600; x < 3600; x += st) {
-      const X = x + (r() - .5) * 7, Z = z + (r() - .5) * 7, sp = ter.splat(X, Z); if (sp[2] < .45 || sp[3] < 11 || sp[3] > 40 || r() < .22) continue;
-      const g = 6, gx = ter.splat(X + g, Z)[3] - ter.splat(X - g, Z)[3], gz = ter.splat(X, Z + g)[3] - ter.splat(X, Z - g)[3]; const a = Math.atan2(gx, gz), y = Math.min(ter.height(X, Z), ter.height(X + 4, Z), ter.height(X, Z + 4)); const t = biome === 0 && r() < .045 ? 3 : Math.floor(r() * 3), sc = .85 + r() * .35;
-      hs[t].push(M4(X, y, Z, 0, a, 0, sc)); this.obst.push(X, Z, t === 3 ? 24 : 9, 6);
+      const X = x + (r() - .5) * 7, Z = z + (r() - .5) * 7, sp = ter.splat(X, Z); if (sp[2] < .45 || sp[3] < 11 || sp[3] > (city ? 70 : 40) || r() < .22) continue;
+      const g = 6, gx = ter.splat(X + g, Z)[3] - ter.splat(X - g, Z)[3], gz = ter.splat(X, Z + g)[3] - ter.splat(X, Z - g)[3]; const a = Math.atan2(gx, gz), y = Math.min(ter.height(X, Z), ter.height(X + 4, Z), ter.height(X, Z + 4)); const t = city && r() < .5 ? 4 + Math.floor(r() * 3) : biome === 0 && r() < .045 ? 3 : Math.floor(r() * 3), sc = .85 + r() * .35;
+      hs[t].push(M4(X, y, Z, 0, a, 0, sc)); this.obst.push(X, Z, t === 3 ? 24 : t > 3 ? [15, 27, 12][t - 4] * sc : 9, t > 3 ? 11 : 6);
     }
-    hs.forEach((l, t) => { if (!l.length) return; const o = new THREE.InstancedMesh(t === 3 ? this.tower : this.hg[t], this.house, l.length); l.forEach((x, i) => o.setMatrixAt(i, x)); o.frustumCulled = false; o.layers.enable(1); this.root.add(o); this.vil.push(o); });
+    if (D.tw) for (const [s0, s1, n2, kind] of D.tw) for (let i = 0; i < n2; i++) { // houses along the floor of a valley, on both sides of the line of flight
+      const s = s0 + r() * (s1 - s0), sd = r() < .5 ? -1 : 1, hw = s < 430 ? 330 : D.w.hw, X = midX(D.w, -s) + sd * hw * ((s < 430 ? .55 : .42) + r() * .62), Z = -s, y = ter.height(X, Z), sl = Math.hypot(ter.height(X + 7, Z) - y, ter.height(X, Z + 7) - y) / 7; if (sl > .8 || Math.hypot(X, Z) < 215) continue;
+      const t = kind === 'svan' ? (r() < .36 ? 3 : Math.floor(r() * 3)) : r() < .5 ? 4 + Math.floor(r() * 3) : Math.floor(r() * 3), a = Math.atan2(midX(D.w, 9 - s) - midX(D.w, -9 - s), 18) + (r() < .5 ? 0 : Math.PI / 2) + (r() - .5) * .3, sc = .85 + r() * .3; hs[t].push(M4(X, y - (t > 3 ? 1.5 : .6), Z, 0, a, 0, sc)); this.obst.push(X, Z, t === 3 ? 24 : t > 3 ? [15, 27, 12][t - 4] * sc : 9, t > 3 ? 11 : 6);
+    }
+    hs.forEach((l, t) => { if (!l.length) return; const o = new THREE.InstancedMesh(t === 3 ? this.tower : t > 3 ? this.flats[t - 4] : this.hg[t], t > 3 ? this.block : this.house, l.length); l.forEach((x, i) => o.setMatrixAt(i, x)); o.frustumCulled = false; o.layers.enable(1); this.root.add(o); this.vil.push(o); });
     this.counts = { trees: n, houses: hs.reduce((a, b) => a + b.length, 0) };
     // spatial hash for collisions
     this.grid = new Map(); for (let i = 0; i < this.obst.length; i += 4) { const k = Math.floor(this.obst[i] / 20) + ',' + Math.floor(this.obst[i + 1] / 20); (this.grid.get(k) || this.grid.set(k, []).get(k)).push(i); }

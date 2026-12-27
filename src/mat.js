@@ -52,7 +52,7 @@ export function mat(params, o = {}) {
        wq=modelMatrix*wq;vWP=wq.xyz;
        ${o.far ? 'vec2 cr=wq.xz-cameraPosition.xz;wq.y-=dot(cr,cr)/12742000.;mvPosition=viewMatrix*wq;gl_Position=projectionMatrix*mvPosition;' : ''}`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWP;varying vec3 vOb;uniform float uNight,uWet,uSnow,uBiome;
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWP;varying vec3 vOb;uniform float uNight,uWet,uSnow,uBiome,uMap;
        ${COMMON.replace(/#ifndef PI[\s\S]*?#endif/, '')}${NOISE2}${LIGHT}${CLOUD}${SHADOW}${TERR}
        uniform float uSunVis,uGround,uClipY,uMatId;
        float sceneShadow(){vec3 gn=normalize(cross(dFdx(vWP),dFdy(vWP)));if(!gl_FrontFacing)gn=gn;gn*=sign(dot(gn,cameraPosition-vWP)+1e-9);
