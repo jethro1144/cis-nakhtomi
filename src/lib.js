@@ -12,10 +12,12 @@ export class Pass {
     });
     this.u = this.mat.uniforms;
     this.scene = new THREE.Scene();
-    const m = new THREE.Mesh(tri, this.mat); m.frustumCulled = false; this.scene.add(m);
+    const m = new THREE.Mesh(tri, this.mat); m.frustumCulled = false; this.scene.add(m); Pass.all.push(this);
   }
   render(r, rt = null, layer = 0) { r.setRenderTarget(rt, layer); r.render(this.scene, cam); }
 }
+
+Pass.all = []; // every full-screen shader, so that they can be compiled together while the first screen loads
 
 export const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, {
   type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,

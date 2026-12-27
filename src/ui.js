@@ -1,7 +1,8 @@
 import { who } from './score.js';
 import { isWing, WEATHER, PLACES, TIMES, SW, PATS, MODES, GFXUI } from './data.js';
 import m0 from './maps/0.jpg'; import m1 from './maps/1.jpg'; import m2 from './maps/2.jpg'; import m3 from './maps/3.jpg'; import m4 from './maps/4.jpg'; import m5 from './maps/5.jpg'; import m6 from './maps/6.jpg'; import m7 from './maps/7.jpg'; import m8 from './maps/8.jpg'; import m9 from './maps/9.jpg';
-const MAPS = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9], num = (x) => x.toLocaleString('de-DE').replace('.', '\u00a0');
+export const MAPS = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9];
+const num = (x) => x.toLocaleString('de-DE').replace('.', '\u00a0');
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const cl = '<path d="M7 17h10.5a3.5 3.5 0 0 0 .4-7 5.5 5.5 0 0 0-10.6-1.3A4.2 4.2 0 0 0 7 17z"/>', IC = {
   clear: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
@@ -38,6 +39,7 @@ export class UI {
     E.go.addEventListener('click', () => on.start()); E.again.addEventListener('click', () => on.start()); E.toMenu.addEventListener('click', () => on.menu()); E.back.addEventListener('click', () => on.menu()); E.snd.addEventListener('click', () => this.change('sound', !set.sound)); E.full.addEventListener('click', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); });
     E.quick.innerHTML = Object.entries(WEATHER).map(([k, w], i) => `<button data-v="${k}" title="${w.n} (${i + 1})" aria-label="${w.n}">${svg(k)}</button>`).join('') + `<button data-n="1" title="დღე / ღამე (N)" aria-label="დღე ან ღამე"><svg viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg></button>`; E.quick.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; b.dataset.n ? on.night() : this.change('weather', b.dataset.v); b.blur(); E.quick.hidden = true; E.qb.setAttribute('aria-expanded', false); });
     E.coopGo.addEventListener('click', () => on.coopToggle()); E.coopCp.addEventListener('click', async () => { E.coopLn.select(); let ok = false; try { await navigator.clipboard.writeText(E.coopLn.value); ok = true; } catch { ok = document.execCommand?.('copy'); } E.coopCp.textContent = ok ? 'დაკოპირდა' : 'დააჭირე Ctrl+C'; setTimeout(() => { E.coopCp.textContent = 'კოპირება'; }, 2000); }); E.coopName.addEventListener('change', () => on.coopName(E.coopName.value)); E.coopName.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') E.coopName.blur(); });
+    E.nmBox.addEventListener('submit', (e) => { e.preventDefault(); if (on.sign(E.nmIn.value)) E.nmBox.hidden = true; else E.nmIn.focus(); });
     this.sync(); this.tab(null);
   }
   change(k, v) { this.set[k] = v; this.on.change(k, v); this.sync(); }
@@ -102,6 +104,6 @@ export class UI {
     const L = this.book.rank(by, pl, wg).slice(0, 25); E.recs.replaceChildren(...L.map((e, i) => row(e, i, by))); E.recNo.hidden = L.length > 0; E.recWhy.textContent = { score: 'თითოეული მოთამაშის საუკეთესო შედეგი ქულების მიხედვით.', time: 'მხოლოდ სამიზნიდან 60 მეტრში დაფრენილი ხტომები. ადგილს სიმაღლის ერთ კილომეტრზე დახარჯული დრო წყვეტს.', acc: 'ვინ დაფრინდა სამიზნის ცენტრთან უფრო ახლოს.' }[by];
     const T = this.book.rank('score', -1, wg), at = T.findIndex((e) => who(e[1]) === this.mk), S0 = Math.max(0, Math.min(at - 2, T.length - 5)); E.resTop.replaceChildren(...T.slice(S0, S0 + 5).map((e, i) => row(e, S0 + i, 'score')));
   }
-  result(r) { const E = this.el; E.rT.textContent = r.title; E.rD.textContent = r.text; E.rS.textContent = r.score; E.rows.innerHTML = r.rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join(''); this.mode('result'); }
+  result(r) { const E = this.el; E.nmBox.hidden = !r.ask; E.nmIn.value = ''; E.rT.textContent = r.title; E.rD.textContent = r.text; E.rS.textContent = r.score; E.rows.innerHTML = r.rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join(''); this.mode('result'); }
 }
 export { hm };
