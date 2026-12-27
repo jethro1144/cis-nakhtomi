@@ -77,7 +77,7 @@ export class Coop {
   drop(id) { const m = this.mates.get(id); if (!m) return; this.mates.delete(id); this.exitSet.delete(id); m.hide(); if (m.info) this.gone = m.info.name; if (m.hero) this.pool[m.slot] = m; }
   pushInfo() {
     if (!this.sess) return; const s = this.h.set; const env = Object.fromEntries(ENV.map((k) => [k, s[k]]));
-    this.sess.presence({ i: { t: this.joined, n: this.name, env, rev: this.rev, run: this.run, g: GEAR.map((k) => s[k]), pat: s.pat, cs: s.can, j: this.jumpAt ? [this.run, r2(this.jumpAt)] : 0 } }).catch(() => {});
+    this.sess.presence({ i: { t: this.joined, n: this.name, env, rev: this.rev, run: this.run, g: GEAR.map((k) => s[k]), pat: s.pat, cs: s.can, sm: [s.smoke, s.smc], j: this.jumpAt ? [this.run, r2(this.jumpAt)] : 0 } }).catch(() => {});
   }
   pushTop() { if (this.sess) this.sess.presence({ r: this.h.top() }).catch(() => {}); }
   envChanged() { if (!this.sess) return; this.rev++; this.pushInfo(); }
@@ -97,7 +97,7 @@ export class Coop {
     if (this.mates.size) { if (this.cnt !== this.mates.size) { this.cnt = this.mates.size; this.h.changed(); } this.setS('paired'); } else { this.cnt = 0; if (!(this.p2p && ['full', 'error'].includes(this.status))) this.setS('waiting'); }
   }
   readInfo(m, i) {
-    const g = Array.isArray(i.g) ? i.g : []; m.info = { name: cleanName(i.n) || 'მოთამაშე ' + (m.order + 1), g: GEAR.map((_, k) => (/^#[0-9a-f]{6}$/i.test(g[k]) ? g[k] : '#f06a1a')), pat: num(i.pat, 0, PATS.length - 1) | 0, cs: Object.hasOwn(CANS, i.cs) ? i.cs : 'std' }; m.paint();
+    const g = Array.isArray(i.g) ? i.g : []; m.info = { name: cleanName(i.n) || 'მოთამაშე ' + (m.order + 1), g: GEAR.map((_, k) => (/^#[0-9a-f]{6}$/i.test(g[k]) ? g[k] : '#f06a1a')), pat: num(i.pat, 0, PATS.length - 1) | 0, cs: Object.hasOwn(CANS, i.cs) ? i.cs : 'std', sm: Array.isArray(i.sm) ? num(i.sm[0], 0, 3) | 0 : 0, smc: Array.isArray(i.sm) && /^#[0-9a-f]{6}$/i.test(i.sm[1]) ? i.sm[1] : '#d3261c' }; m.paint();
     const rev = num(i.rev, 0, 1e9) | 0, e = i.env || {}; if (rev > this.rev || (rev === this.rev && m.order === 0)) {
       const env = { place: clamp(num(e.place, 0, PLACES.length - 1) | 0, 0, PLACES.length - 1), weather: typeof e.weather === 'string' && Object.hasOwn(WEATHER, e.weather) ? e.weather : 'cumulus', time: num(e.time, 0, 24, 14), alt: num(e.alt, 1000, 9000, 4000), wind: num(e.wind, 0, 14, 4), start: e.start === 'heli' ? 'heli' : 'cliff', tgt: num(e.tgt, 0, 1) | 0 };
       this.rev = rev; const s = this.h.set; if (ENV.some((k) => s[k] !== env[k])) { this.h.applyEnv(env); this.pushInfo(); }

@@ -22,6 +22,7 @@ export class Canopy {
         if(uPat<.5)r=k<.5?uB:k<1.5?uA:k<2.5?uC:k<3.5?uA:uB;
         else if(uPat<1.5){float s=u.y*1.15+abs(u.x-4.5)*.16;r=s<.42?uA:s<.62?uB:s<.86?uC:uA;}
         else if(uPat<2.5){float s=fract((u.x*.5+u.y*2.));r=mod(c,2.)<.5?uA:uB;if(u.y<.09||u.y>.93)r=uC;}
+        else if(uPat>3.5){vec2 q=vec2((u.x-4.5)*.92,(u.y-.47)*3.);float d=length(q),a=atan(q.y,q.x)+1.05*d,s=abs(fract(a*1.11408)-.5);r=uA;if(u.x<1.||u.x>8.)r=uC;if(d<1.36&&d>.36&&s<.2+.09*smoothstep(1.36,.5,d))r=uB;if(d<.27)r=uB;if(abs(d-1.4)<.045)r=uB;}
         else{vec2 q=vec2((u.x-4.5)*.92,(u.y-.45)*3.);float d=length(q);r=uA;if(d<1.9)r=uB;if(d<1.55)r=uA;if(max(abs(q.x)*.33,abs(q.y))<.42&&d<1.55||max(abs(q.x),abs(q.y)*.33)<.42&&d<1.55)r=uB;if(u.x<1.||u.x>8.)r=uC;}
         return r;}`,
       color: `{diffuseColor.rgb=pat(vU.xy);if(vU.z>1.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8),.4);float f=fract(vU.x),e=min(f,1.-f);float w=fwidth(vU.x);diffuseColor.rgb*=mix(.72,1.,smoothstep(.006,.014+w,e));vec2 rs=abs(fract(vec2(vU.x*32.,vU.y*92.))-.5);float rf=smoothstep(.2,.02,fwidth(vU.x*32.));diffuseColor.rgb*=1.-.07*rf*step(.45,max(rs.x,rs.y));diffuseColor.rgb*=.9+.14*n2(vU.xy*vec2(3.,9.));}`,

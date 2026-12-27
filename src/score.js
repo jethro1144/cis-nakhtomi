@@ -70,9 +70,9 @@ export class Course {
 export const TRICK = [120, 80, 50, 25, 10];
 export class Score {
   constructor() { this.reset(); }
-  reset() { Object.assign(this, { p: { gates: 0, tricks: 0, team: 0, speed: 0, open: 0, prox: 0, hard: 0, lift: 0, swoop: 0, fun: 0 }, streak: 0, up: 0, ways: 0, passed: {}, gates: 0, golds: 0, kinds: {}, teamT: 0, combo: false, v: 0 }); }
+  reset() { Object.assign(this, { p: { gates: 0, tricks: 0, team: 0, speed: 0, open: 0, prox: 0, hard: 0, lift: 0, swoop: 0, fun: 0 }, streak: 0, best: 0, hards: 0, nerveT: 0, birds: 0, ball: 0, up: 0, ways: 0, passed: {}, gates: 0, golds: 0, kinds: {}, teamT: 0, combo: false, v: 0 }); }
   get air() { return Object.values(this.p).reduce((a, b) => a + b, 0); }
-  gate(o) { const x = (o.kind === 'hard' ? 300 : o.kind === 'gold' ? 250 : 100) + Math.min(this.streak, 6) * 25; this.streak++; this.gates++; if (o.kind === 'gold') this.golds++; this.p.gates += x; return x; }
+  gate(o) { const x = (o.kind === 'hard' ? 300 : o.kind === 'gold' ? 250 : 100) + Math.min(this.streak, 6) * 25; this.streak++; this.gates++; this.best = Math.max(this.best, this.streak); if (o.kind === 'hard') this.hards++; if (o.kind === 'gold') this.golds++; this.p.gates += x; return x; }
   // circling in rising air, and skimming the ground at speed under the fast canopy
   lift(dt, w) { if (w < 1.5 || this.p.lift >= 500) return 0; const a = Math.floor(this.p.lift / 100); this.p.lift = Math.min(500, this.p.lift + dt * 11); this.up += dt; return Math.floor(this.p.lift / 100) > a ? 100 : 0; }
   swoop(m) { this.p.swoop = Math.min(800, this.p.swoop + m * 7); }

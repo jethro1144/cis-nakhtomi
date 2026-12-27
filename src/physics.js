@@ -23,6 +23,7 @@ export class Wind {
 export class Jumper {
   constructor(wind) { this.wind = wind; this.pos = new V(); this.vel = new V(); this.q = new THREE.Quaternion(); this.S = S_CAN; this.brisk = 1; this.reset(); }
   reset() {
+    this.agl = 1e4; // not the height of the last landing
     Object.assign(this, { mode: 'plane', heading: 0, yawRate: 0, pitch: 0, roll: 0, trick: null, spin: 0, flips: 0, depT: 0, line: 0, open: 0, bl: 0, br: 0, fr: 0, bank: 0, stall: 0, g: 1, gMax: 1, air: 0, dens: 1.2, t: 0, ffT: 0, canT: 0, maxV: 0, up: new V(0, 1, 0), aad: false, terminal: 0, twist: 0, ca: .5, phi: 0, gam: 0, wT: 0, wing: false, nerve: 0, bst: 0 });
     this.lastA = new V(); this.airV = new V();
   }
